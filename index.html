@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Earbud Lab • Live call</title><link rel="stylesheet" href="/style.css"></head>
+<body><main>
+<header><b><i>◖‖◗</i> Earbud Lab</b><span id="mode">Connecting</span></header>
+<section class="hero"><div class="row"><div id="state" role="status">Opening the room…</div><time id="clock">00:00</time></div>
+<h1 id="headline">Talk in your language</h1><p id="hint">Keep this tab open. Use earbuds to avoid echo.</p>
+<div class="pair"><div><span>You</span><strong id="my">Waiting</strong><meter id="mine" min="0" max="1" value="0"></meter></div><div class="arrows">⇄</div><div><span>Your partner</span><strong id="their">Waiting</strong><meter id="remote" min="0" max="1" value="0"></meter></div></div></section>
+<section id="invite" hidden><div class="row"><div><h2>Invite one person</h2><p id="info"></p></div><button id="copy">Copy invite</button></div><input id="url" aria-label="Guest invitation" readonly><button id="reset" class="link">Replace unused link</button></section>
+<section id="recovery" hidden><h2>Reconnect to the room</h2>
+<p id="reason"></p><button id="retry">Try again</button>
+<form id="restore"><label for="code">Full guest link or invite code</label>
+<input id="code" type="text" autocomplete="off" spellcheck="false" maxlength="512" required><button>Open invitation</button></form></section>
+<section id="settings" hidden><label for="lang">I want to hear</label><select id="lang"><option value="gu">Gujarati</option><option value="en">English</option><option value="hi">Hindi</option></select>
+<p id="privacy"></p>
+<label class="check"><input id="agree" type="checkbox">I agree to the audio processing described above.</label>
+<label class="check" id="voice"><input type="checkbox" id="match">Allow Gemini to imitate my voice. Both people must opt in.</label></section>
+<div id="buttons" hidden><button id="join" disabled>Join call</button><button id="mute" hidden>Mute</button><button id="end" hidden>End call</button></div>
+<section id="captions" hidden><div class="row"><h2>Live captions</h2><button class="link" id="clear">Clear text</button></div><h3>What you hear</h3><div id="incoming" dir="auto" class="words">…</div><h3>What you said</h3><div id="source" dir="auto" class="words">…</div></section>
+<footer>One host · One guest · 15 minute prototype call limit</footer></main><script src="/call.js"></script></body></html>

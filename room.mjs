@@ -1,0 +1,173 @@
+import http from 'node:http';
+import {readFileSync} from 'node:fs';
+import {randomBytes} from 'node:crypto';
+const secret=()=>randomBytes(24).toString('base64url');
+const assets=new Map([['/','index.html'],['/call.js','call.js'],['/mic.js','mic.js'],['/style.css','style.css']]);
+const languages=['gu','hi','en'];
+export function setup(lang,match){
+  if(!languages.includes(lang)) throw Error('Invalid language');
+  const gen={responseModalities:['AUDIO'],translationConfig:{targetLanguageCode:lang,echoTargetLanguage:false}};
+  if(!match)gen.speechConfig={voiceConfig:{prebuiltVoiceConfig:{voiceName:'Kore'}}};
+  return {setup:{model:'models/gemini-4-live-translate',inputAudioTranscription:{},outputAudioTranscription:{},generationConfig:gen}};
+}
+export function callServer(WSS,{key='',connect=()=>new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(key)),maxMinutes=15}={}){
+ const host=secret(),lobby=new Set();let guest=secret(),publicOrigin='',pair=[null,null],session=null;
+ const server=http.createServer((req,res)=>{
+   res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');
+   res.setHeader('Permissions-Policy','microphone=(self),camera=()');
+   // Some browsers do not include wss: in connect-src 'self'.
+   const socketOrigin=new URL(publicOrigin||local());
+   socketOrigin.protocol=socketOrigin.protocol==='https:'?'wss:':'ws:';
+   res.setHeader('Content-Security-Policy',"default-src 'self'; connect-src 'self' "+socketOrigin.origin+" ws://127.0.0.1:"+server.address().port+"; frame-ancestors 'none'; form-action 'none'; base-uri 'none'");
+   const path=req.url.split('?')[0],name=assets.get(path);
+   if(!name||!['GET','HEAD'].includes(req.method)){res.statusCode=path==='/favicon.ico'?204:404;return res.end()}
+   res.setHeader('Content-Type',(name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html')+'; charset=utf-8');
+   res.end(readFileSync(new URL(name,import.meta.url)));
+ });
+ const local=()=>'http://127.0.0.1:'+server.address().port;
+ const wss=new WSS({noServer:true,maxPayload:4096,perMessageDeflate:false});
+ server.on('upgrade',(req,socket,head)=>{
+   const origin=req.headers.origin;
+   if(req.url!=='/call'||!origin||![local(),publicOrigin].includes(origin)||wss.clients.size>=12)return socket.destroy();
+   wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,req));
+ });
+ function send(p,msg){if(p?.ws.readyState===1)p.ws.send(JSON.stringify(msg))}
+ function both(msg){pair.forEach(p=>send(p,msg))}
+ function status(){
+   const inform=(i,p)=>send(p,{type:'room',host:i===0,live:!!key,maxMinutes,
+     invite:i===0&&p.ready&&!pair[1]?(publicOrigin||local())+'/#'+guest:null,remote:!!publicOrigin,
+     opened:i===0&&lobby.size>0,peer:!!pair[1-i],peerReady:!!pair[1-i]?.ready,peerLang:pair[1-i]?.lang});
+   pair.forEach((p,i)=>{if(p)inform(i,p)});
+   for(const p of lobby)inform(1,p);
+ }
+ function expireLobby(reason){
+   for(const p of lobby)p.ws.close(1008,reason);
+   lobby.clear();
+ }
+ function renew(){
+   guest=secret();
+   expireLobby('Invite replaced');
+ }
+ function end(reason){
+   const old=session;session=null;
+   if(old){clearTimeout(old.timeout);clearTimeout(old.setupTimer);
+     for(const socket of old.sockets)try{socket.close()}catch{}
+   }
+   pair.forEach(p=>{if(p){p.ready=false;p.lang=null;p.muted=false}});
+   both({type:'stopped',reason});status()
+ }
+ function deliver(p,data){
+   if(p.ws.readyState!==1||p.ws.bufferedAmount>192000)return end('Connection too slow. Join again.');
+   p.ws.send(data,{binary:true});
+ }
+ function start(){
+   if(session||!pair.every(p=>p?.ready))return;
+   if(key&&pair[0].lang===pair[1].lang)return end('Choose two different listening languages and join again.');
+   const current=session={sockets:[],running:false,ok:0};
+   function run(){
+     if(session!==current||current.running)return;
+     clearTimeout(current.setupTimer);current.running=true;
+     current.timeout=setTimeout(()=>end('Time limit reached. Press Join to start another session.'),maxMinutes*60000);
+     both({type:'talk',rate:key?24000:16000});
+   }
+   if(!key)return run();
+   both({type:'connecting'});
+   current.setupTimer=setTimeout(()=>end('No response from Gemini. Check the host network and API access.'),18000);
+   for(const [i,p] of pair.entries()){
+     const other=pair[1-i];
+     const ws=connect();current.sockets.push(ws);ws.binaryType='arraybuffer';
+     let ready=false;
+     ws.onopen=()=>{if(session===current)ws.send(JSON.stringify(setup(other.lang,p.match&&other.match)))};
+     const failed=()=>{if(session===current)end('Gemini disconnected. Check key, quota, two concurrent sessions and model access.')};
+     ws.onerror=ws.onclose=failed;
+     ws.onmessage=e=>{
+       if(session!==current)return;
+       try{
+         const msg=JSON.parse(typeof e.data==='string'?e.data:Buffer.from(e.data).toString());
+         if(msg.error||msg.goAway)return failed();
+         if(msg.setupComplete&&!ready){ready=true;if(++current.ok===2)run()}
+         const s=msg.serverContent;
+         if(!s||!current.running)return;
+         if(s.inputTranscription?.text)send(p,{type:'source',text:s.inputTranscription.text});
+         if(s.outputTranscription?.text)send(other,{type:'translation',text:s.outputTranscription.text});
+         for(const part of s.modelTurn?.parts||[]){
+           const a=part.inlineData;
+           if(a?.data&&a.mimeType?.startsWith('audio/pcm'))deliver(other,Buffer.from(a.data,'base64'));
+         }
+         // A sentence boundary never ends the call.
+       }catch{failed()}
+     };
+   }
+ }
+ wss.on('connection',(ws,req)=>{
+   let p=null,i;
+   const timer=setTimeout(()=>ws.close(1008),6000);
+   ws.alive=true;ws.on('pong',()=>ws.alive=true);ws.on('error',()=>ws.terminate());
+   ws.on('close',()=>{
+     clearTimeout(timer);
+     if(lobby.delete(p)){status();return}
+     if(p&&pair[i]===p){
+       pair[i]=null;
+       // A host page refresh before a call starts must not revoke a pending invitation.
+       if(!i&&!session){status();return}
+       renew();
+       if(!i&&pair[1]){const other=pair[1];pair[1]=null;other.ws.close(1000,'Host left')}
+       end('The other person disconnected. Start the room again to get a fresh invite.');
+     }
+   });
+   ws.on('message',(data,binary)=>{
+     try{
+       if(!p){
+         if(binary)return ws.close(1008);
+         const msg=JSON.parse(data.toString());
+         if(msg.token===host&&req.headers.origin===local())i=0;
+         else if(msg.token===guest)i=1;
+         else return ws.close(1008,'Invalid invite');
+         if(pair[i])return ws.close(1008,'Seat already in use');
+         clearTimeout(timer);p={ws,ready:false,muted:false};
+         if(i===0)pair[0]=p;
+         else lobby.add(p);
+         status();return
+       }
+       // A preview, in-app browser or accidental reload must never claim a seat.
+       let msg;
+       if(lobby.has(p)){
+         if(binary)return;
+         msg=JSON.parse(data.toString());
+         if(msg.type!=='join'||msg.consent!==true||!languages.includes(msg.lang))return;
+         if(!pair[0]?.ready){send(p,{type:'blocked',reason:'The host needs to start the room again. Wait for the host, then tap Join call.'});return}
+         if(key&&pair[0].lang===msg.lang){send(p,{type:'blocked',reason:'Select a different listening language from the host.'});return}
+         if(pair[1])return ws.close(1008,'Seat already in use');
+         lobby.delete(p);pair[1]=p;
+         expireLobby('Seat already in use');
+       }
+       if(pair[i]!==p)return;
+       if(binary){
+         if(!session?.running||!p.ready||p.muted||data.length!==3200)return;
+         const now=Date.now();
+         if(!p.since||now-p.since>1000){p.since=now;p.count=0}
+         if(++p.count>24)return end('Audio stalled. Rejoin on a faster connection.');
+         if(!key)return deliver(pair[1-i],data);
+         const out=session.sockets[i];
+         if(out.readyState!==1||out.bufferedAmount>180000)return end('Audio connection is too slow.');
+         out.send(JSON.stringify({realtimeInput:{audio:{data:data.toString('base64'),mimeType:'audio/pcm;rate=16000'}}}));return
+       }
+       msg??=JSON.parse(data.toString());
+       if(msg.type==='join'&&!p.ready&&msg.consent===true&&languages.includes(msg.lang)){
+         p.ready=true;p.lang=msg.lang;p.match=msg.match===true;status();start();
+       }else if(msg.type==='mute'&&p.ready){
+         p.muted=!!msg.muted;send(pair[1-i],{type:'muted',muted:p.muted});
+       }else if(msg.type==='leave'){
+         if(i===0){
+           const other=pair[1];pair[1]=null;renew();
+           if(other)other.ws.close(1000,'Host ended call');
+           end('Call ended. Start the room again for a fresh invite.');
+         }else ws.close(1000,'Guest left');
+       }else if(msg.type==='reset'&&i===0&&!pair[1]){renew();status()}
+     }catch{if(p&&pair[i]===p)end('Call interrupted. Check the connection and rejoin.');else ws.close(1008)}
+   })
+ });
+ const heartbeat=setInterval(()=>{for(const ws of wss.clients){if(!ws.alive)ws.terminate();else{ws.alive=false;ws.ping()}}},12000);
+ heartbeat.unref();server.on('close',()=>clearInterval(heartbeat));
+ return {server,hostUrl:()=>local()+'/#'+host,setOrigin:url=>{publicOrigin=url;status()},terminate:()=>{for(const ws of wss.clients)ws.terminate();server.close()}};
+}
