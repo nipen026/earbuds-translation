@@ -1,14 +1,22 @@
 import {WebSocketServer} from 'ws';
 import {spawn,execFile} from 'node:child_process';
 import {callServer} from './room.mjs';
+import {meetServer} from './meet.mjs';
+const meet=process.argv.includes('--meet');
 const local=process.argv.includes('--local'),test=process.argv.includes('--audio-check');
 const key=test?'':(process.env.GEMINI_API_KEY||'').trim();
 delete process.env.GEMINI_API_KEY;
+if(meet&&!key){console.error('Meet needs a Gemini key. Original microphone passthrough is disabled.');process.exit(1)}
 if(!key&&!test){console.error('No API key supplied. Use AudioCheck.cmd to test the call without translation.');process.exit(1)}
-const room=callServer(WebSocketServer,{key});
+const room=meet?meetServer({key}):callServer(WebSocketServer,{key});
 let tunnel;
 room.server.listen(0,'127.0.0.1',()=>{
  const url=room.hostUrl();
+ if(meet){
+   console.log('Open this private local page in Chrome. Keep Meet muted until CABLE Output is selected.\n'+url+'\nPress Ctrl+C to stop.');
+   if(process.platform==='win32')execFile('explorer.exe',[url],()=>{});
+   return;
+ }
  const launch=()=>{
    console.log('\nHOST ONLY - Open in Chrome. Never send this URL to the guest.\n'+url+'\nUse Copy invite inside the page. Press Ctrl+C here to stop the host.\n');
    if(process.platform==='win32')execFile('explorer.exe',[url],()=>{});

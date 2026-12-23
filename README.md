@@ -1,4 +1,8 @@
-# Earbud Lab 2 • Remote conversation
+# Earbud Lab 2
+
+For **Google Meet**, run **MeetTranslate.cmd** and follow the [Windows setup and audio checks](MEET.md). It defaults to Indian English for participants and Gujarati for your earbuds. Keep Meet muted until you select CABLE Output as its microphone.
+
+## Remote conversation by invite
 
 You and your partner join once from separate devices. Both microphones stay active during the call unless muted. Speech translation streams continuously. There is no push-to-talk button. Use the app in a browser, not inside WhatsApp or a phone call.
 

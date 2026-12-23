@@ -5,7 +5,7 @@ const secret=()=>randomBytes(24).toString('base64url');
 const assets=new Map([['/','index.html'],['/call.js','call.js'],['/mic.js','mic.js'],['/style.css','style.css']]);
 const languages=['gu','hi','en'];
 // Report a category only. Provider errors may include account or key details.
-function translationIssue(error){
+export function translationIssue(error){
   const detail=[error?.code,error?.status,error?.message,error?.reason].join(' ');
   if(/429|resource.exhausted|quota|concurrent|rate.limit/i.test(detail))
     return 'Gemini session or quota limit. Check the host project limits before retrying.';
@@ -21,7 +21,10 @@ export function setup(lang,match){
   if(!match)gen.speechConfig={voiceConfig:{prebuiltVoiceConfig:{voiceName:'Kore'}}};
   return {setup:{model:'models/gemini-4-live-translate',inputAudioTranscription:{},outputAudioTranscription:{},generationConfig:gen}};
 }
-export function callServer(WSS,{key='',connect=()=>new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(key)),maxMinutes=15}={}){
+export function geminiSocket(key){
+ return new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(key));
+}
+export function callServer(WSS,{key='',connect=()=>geminiSocket(key),maxMinutes=15}={}){
  const host=secret(),lobby=new Set();let guest=secret(),publicOrigin='',pair=[null,null],session=null;
  const server=http.createServer((req,res)=>{
    res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer');

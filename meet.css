@@ -1,0 +1,28 @@
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;font:16px/1.45 "Segoe UI",sans-serif;background:#edf4f1;color:#143f38}
+main{width:min(900px,94%);margin:auto;padding:24px 0}
+header,.line,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header strong{font-size:21px}.logo{display:inline-block;text-align:center;width:32px;border-radius:9px;background:#113d37;color:#a1efd0}
+#status,.line span{border-radius:30px;font-size:13px;font-weight:600;background:#d1e9dd;color:#214e42;padding:5px 13px}
+h1{margin:20px 0 0;font-weight:650;font-size:clamp(28px,5vw,40px);letter-spacing:-.04em}
+.lead{margin:2px 0 20px;color:#466961}h2{font-size:20px;margin:0;letter-spacing:-.02em}
+section{padding:22px;background:white;border:1px solid #d4e1db;border-radius:18px}
+#guide{background:#103a36;color:white}ol{padding-left:22px;margin:10px 0 16px;font-size:15px}
+li+li{margin-top:6px}a,#guide small{color:#b8e9d8}
+.routes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0}
+.routes section{display:flex;flex-direction:column}
+label{display:block;font-weight:600;font-size:14px;margin-top:14px}
+select,button{font:inherit;border-radius:10px;border:1px solid #c3d5ce;padding:10px 12px}
+select{width:100%;margin-top:4px;background:#f7faf9;color:inherit}
+.check{display:flex;align-items:flex-start;gap:9px;cursor:pointer;font-weight:400}
+input{flex-shrink:0;width:18px;height:18px;margin:1px 0;accent-color:#08735c}
+small{display:block;color:#47665f;font-size:13px;margin:8px 0 0}
+.output{margin-top:auto;padding-top:18px;font-size:14px}
+meter{display:block;width:100%;margin:4px 0 9px;height:13px}
+.output div{background:#edf5f1;border-radius:10px;min-height:65px;max-height:140px;overflow:auto;padding:12px;overflow-wrap:anywhere}
+.controls .check:first-child{margin-top:0}#notice{margin-bottom:13px;color:#145141;font-weight:600}
+#notice.error{color:#9f3526}#checks{margin-bottom:16px}
+button{cursor:pointer;color:white;background:#096c58;border:none;font-weight:600;padding:12px 18px}
+button:hover{filter:brightness(1.1)}button:disabled{opacity:.5;cursor:default}#scan{background:#adf1ce;color:#103a36}
+.actions button{flex:1}#stop{background:#9d3929}
+@media(max-width:690px){.routes{grid-template-columns:minmax(0,1fr)}section{padding:16px}.actions{flex-wrap:wrap}}

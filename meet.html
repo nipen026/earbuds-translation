@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meet translator · Earbud Lab</title>
+<link rel="stylesheet" href="/meet.css">
+</head>
+<body>
+<main>
+<header><strong><span class="logo">≈</span> Earbud Lab</strong><span id="status" role="status">Setup</span></header>
+<h1>Meet translator</h1>
+<p class="lead">Speak naturally. Your meeting hears translated speech and you hear replies in your earbuds.</p>
+<section id="guide">
+<h2>Before you unmute in Google Meet</h2>
+<ol>
+<li>Install <a href="https://vb-audio.com/Cable/" rel="noreferrer" target="_blank">VB-CABLE</a> on Windows. Keep your earbuds as the default playback device.</li>
+<li>In Meet → Settings → Audio, select <b>CABLE Output</b> as microphone and <b>your earbuds</b> as speakers. Keep Meet muted during setup.</li>
+<li>Check devices here, then start. Choose the <b>Meet tab</b> with <b>Share tab audio</b> enabled when prompted.</li>
+</ol>
+<button id="scan">Check audio devices</button>
+<small id="devices">This briefly requests mic permission to list devices. No audio is sent during this check.</small>
+</section>
+<div class="routes">
+<section>
+<div class="line"><h2>You → Meet</h2><span id="outState">Off</span></div>
+<label for="mic">Your physical microphone</label><select id="mic"><option value="">Check devices first</option></select>
+<label for="language">What participants hear</label><select id="language"><option value="en">English</option><option value="hi">Hindi</option><option value="gu">Gujarati</option></select>
+<label for="accent">English pronunciation preference</label>
+<select id="accent"><option value="in">Indian English</option><option value="us">American English</option><option value="uk">British English</option><option value="natural">Natural</option></select>
+<label class="check"><input type="checkbox" id="match" checked>Approximate my voice</label>
+<small>Voice and accent can vary. Speech already in the target language is suppressed.</small>
+<label for="outSource">Microphone signal</label><meter id="outSource" min="0" max="1" value="0"></meter>
+<div class="output"><b>To virtual mic</b><meter id="outLevel" min="0" max="1" value="0"></meter><div id="outCaption" dir="auto">Translated speech appears here.</div></div>
+</section>
+<section>
+<div class="line"><h2>Meet → You</h2><span id="inState">Off</span></div>
+<label for="ears">Your earbuds or headphones</label><select id="ears"><option value="">Check devices first</option></select>
+<label for="incoming">What you hear</label><select id="incoming"><option value="gu">Gujarati</option><option value="hi">Hindi</option><option value="en">English</option><option value="off">Original voices via Meet</option></select>
+<label class="check"><input type="checkbox" id="others">Approximate other speakers’ voices with their permission</label>
+<small>Otherwise, replies use a standard voice. Only the selected tab’s audio goes to Gemini. No video is sent.</small>
+<label for="inSource">Meet tab signal</label><meter id="inSource" min="0" max="1" value="0"></meter>
+<div class="output"><b>To your earbuds</b><meter id="inLevel" min="0" max="1" value="0"></meter><div id="inCaption" dir="auto">Translated replies appear here.</div></div>
+</section>
+</div>
+<section class="controls">
+<div id="checks">
+<label class="check"><input type="checkbox" id="routing">I checked that Meet uses CABLE Output, not my physical microphone, and other apps are not playing to this cable.</label>
+<label class="check"><input type="checkbox" id="consent">Everyone agrees to the selected translation and voice settings, including sending audio to Google Gemini. Usage may cost money.</label>
+</div>
+<div id="notice" role="alert">Check devices and confirm both settings to start.</div>
+<div class="actions"><button id="start" disabled>Start translation</button><button id="mute" hidden>Mute my translation</button><button id="stop" hidden>Stop translation</button></div>
+<small>Meet mute does not stop Gemini processing. Mute here to stop sending your voice, or stop translation before leaving the meeting.</small>
+</section>
+</main><script src="/meet.js"></script>
+</body></html>
