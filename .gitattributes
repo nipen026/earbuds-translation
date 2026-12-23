@@ -1,0 +1,4 @@
+* text=auto
+*.cmd text eol=crlf
+*.js text eol=lf
+*.mjs text eol=lf
