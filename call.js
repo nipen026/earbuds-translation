@@ -5,7 +5,14 @@ const say=(s,h,p)=>{$('state').textContent=s;$('headline').textContent=h;$('hint
 const token=location.hash.slice(1).trim(),valid=value=>/^[A-Za-z0-9_-]{32}$/.test(value);
 let peerReady=false,opened=false,peerLang='',joiningTimer,watchdog,exiting=false;
 let host=false,live=false,ready=false,talking=false,muted=false,busy=false,first=true,started=0;
-let out,inp,stream,node,src,clock,rate=24000,next=0,epoch=0;
+let out,stream,node,src,clock,rate=24000,next=0,epoch=0;
+let listening=false,paused=false;
+function problem(title,detail){
+  $('problemTitle').textContent=title;$('detail').textContent=detail;
+  visible('problem',true);
+  visible('retryTranslation',paused&&host);
+  visible('switchListen',paused&&!host&&!listening);
+}
 let ws;
 const send=msg=>{if(ws.readyState===1)ws.send(JSON.stringify(msg))};
 function recover(title,why){
@@ -24,7 +31,9 @@ $('restore').onsubmit=e=>{
 function refreshJoin(){
   const clash=!host&&live&&peerReady&&peerLang===$('lang').value;
   $('join').disabled=busy||!$('agree').checked||(!host&&!peerReady)||clash;
-  $('join').textContent=host?'Start room & get invite':!peerReady?'Waiting for host':clash?'Choose another language':'Join call';
+  $('listen').disabled=$('join').disabled;
+  visible('listen',!host&&!busy);visible('listenNote',!host&&!busy);
+  $('join').textContent=host?'Start room & get invite':!peerReady?'Waiting for host':clash?'Choose another language':!$('problem').hidden?'Retry microphone':'Join call';
 }
 function guide(){
   refreshJoin();
@@ -49,14 +58,23 @@ $('copy').onclick=async()=>{
 $('reset').onclick=()=>send({type:'reset'});
 $('agree').onchange=refreshJoin;
 $('lang').onchange=()=>{$('my').textContent=names[$('lang').value];guide()};
-function closeAudio(){
-  epoch++;ready=talking=busy=muted=false;
-  clearInterval(clock);clearTimeout(joiningTimer);next=0;
-  if(node){node.port.onmessage=null;node.disconnect()}
+function stopMic(){
+  if(node){
+    if(node.port)node.port.onmessage=null;
+    else node.onaudioprocess=null;
+    node.disconnect();
+  }
+  src?.disconnect();
   stream?.getTracks().forEach(track=>track.stop());
-  inp?.close().catch(()=>{});out?.close().catch(()=>{});
-  stream=inp=out=src=node=null;
-  $('agree').checked=$('match').checked=false;$('join').disabled=true;
+  stream=src=node=null;
+}
+function closeAudio(keepSettings=false){
+  epoch++;ready=talking=busy=muted=paused=listening=false;
+  clearInterval(clock);clearTimeout(joiningTimer);next=0;
+  stopMic();out?.close().catch(()=>{});out=null;
+  visible('problem',false);
+  if(!keepSettings)$('agree').checked=$('match').checked=false;
+  $('join').disabled=true;
   $('mute').textContent='Mute';$('remote').value=$('mine').value=0;
   visible('mute',false);visible('end',false);visible('settings',true);visible('join',true);
   visible('reset',true);visible('captions',false);wipe();refreshJoin();
@@ -86,31 +104,78 @@ function play(raw){
   if(at-out.currentTime>8)return leave('Playback fell behind. Please rejoin on a better connection.');
   sound.start(at);next=at+b.duration;
 }
-$('join').onclick=async()=>{
+function capture(frame){
+  if(!talking||muted||listening||ws.readyState!==1)return;
+  if(ws.bufferedAmount>64000)return leave('Network is too slow. Rejoin the call.');
+  meter('mine',frame);ws.send(frame);
+}
+async function inputNode(context){
+  if(context.audioWorklet){
+    try{
+      await context.audioWorklet.addModule('/mic.js');
+      const worklet=new AudioWorkletNode(context,'capture');
+      worklet.port.onmessage=e=>capture(e.data);
+      return worklet;
+    }catch(error){if(!context.createScriptProcessor)throw error}
+  }
+  // Some desktop browsers allow microphone capture but block worklet modules.
+  const fallback=context.createScriptProcessor(2048,1,1);
+  const frames=new PcmFrames(context.sampleRate,capture);
+  fallback.onaudioprocess=e=>frames.push(e.inputBuffer.getChannelData(0));
+  return fallback;
+}
+function setupFailed(stage,error){
+  closeAudio(true);
+  const help={
+    NotAllowedError:'Allow the microphone in the site permissions next to the address bar and in your system settings.',
+    NotFoundError:'No microphone was found. Connect one and check your system input device.',
+    NotReadableError:'The microphone is busy or unavailable. Close other apps using it and check your input device.',
+    SecurityError:'Microphone access is blocked. Open the full HTTPS link in a regular browser window.',
+    TimeoutError:'Permission took too long. Check for a hidden permission prompt.'
+  };
+  const detail=stage==='Microphone'&&help[error.name]||'Check your audio devices and try a current Chrome or Edge browser.';
+  say('Still in room',stage+' unavailable','Your settings are saved. You can retry here.');
+  problem(stage+' setup failed',detail+' ('+error.name+')'+(!host&&stage!=='Playback'?' Or choose Listen only below.':''));
+  refreshJoin();
+}
+$('join').onclick=()=>join(false);
+$('listen').onclick=()=>join(true);
+async function join(withoutMic){
  if(busy||$('join').disabled||!$('agree').checked||ws.readyState!==1)return;
  lastError=false;busy=true;const n=++epoch;
+ visible('problem',false);visible('listen',false);visible('listenNote',false);
  $('join').disabled=true;visible('settings',false);visible('join',false);visible('end',true);visible('reset',false);
- say('Joining','Allow microphone access','Your mic will start sending only when both people are ready.');
- joiningTimer=setTimeout(()=>{if(n===epoch&&!ready)leave('Microphone setup timed out. Open the link in Chrome or Safari, allow the mic, then try again.')},30000);
+ say('Joining',withoutMic?'Starting playback':'Allow microphone access',withoutMic?'Your microphone stays off.':'Your mic will start sending only when both people are ready.');
+ let stage='Playback';
+ joiningTimer=setTimeout(()=>{if(n===epoch&&!ready)setupFailed(stage,{name:'TimeoutError'})},30000);
  try{
-   out=new AudioContext();inp=new AudioContext();
-   await Promise.all([out.resume(),inp.resume(),inp.audioWorklet.addModule('/mic.js')]);
+   out=new AudioContext();
+   const playback=out.resume();
+   if(!withoutMic){
+     stage='Microphone';
+     const acquire=async()=>{
+       if(!navigator.mediaDevices?.getUserMedia)throw new DOMException('Blocked','SecurityError');
+       const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1},video:false});
+       if(n!==epoch){s.getTracks().forEach(t=>t.stop());return}
+       stream=s;s.getTracks()[0].onended=()=>{if(n===epoch)leave('Microphone disconnected.')};
+     };
+     await Promise.all([playback,acquire()]);
+     if(n!==epoch)return;
+     stage='Audio capture';
+     src=out.createMediaStreamSource(stream);
+     const processor=await inputNode(out);
+     if(n!==epoch){processor.disconnect();return}
+     node=processor;
+   }else await playback;
    if(n!==epoch)return;
-   const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,channelCount:1},video:false});
-   if(n!==epoch){s.getTracks().forEach(t=>t.stop());return}
-   stream=s;s.getTracks()[0].onended=()=>{if(n===epoch)leave('Microphone disconnected.')};
-   src=inp.createMediaStreamSource(stream);node=new AudioWorkletNode(inp,'capture');
-   node.port.onmessage=e=>{
-     if(!talking||muted||ws.readyState!==1)return;
-     if(ws.bufferedAmount>64000)return leave('Network is too slow. Rejoin the call.');
-     meter('mine',e.data);ws.send(e.data)
-   };
    clearTimeout(joiningTimer);ready=true;wipe();$('clock').textContent='00:00';
-   visible('mute',true);visible('reset',host);
-   say('Joining','Connecting to the room','Keep the microphone enabled.');
-   send({type:'join',consent:true,lang:$('lang').value,match:$('match').checked});
- }catch(e){if(n===epoch)leave('Allow the microphone in your browser and use current Chrome or Safari. '+e.name)}
-};
+   visible('mute',!withoutMic);visible('reset',host);
+   say('Joining','Connecting to the room','Keep this tab open.');
+   send({type:'join',consent:true,lang:$('lang').value,match:$('match').checked,listenOnly:withoutMic});
+ }catch(e){if(n===epoch)setupFailed(stage,e)}
+}
+$('retryTranslation').onclick=()=>{if(paused&&host)send({type:'retryTranslation'})};
+$('switchListen').onclick=()=>{if(paused&&!host)send({type:'listenOnly'})};
 function caption(id,s){
   const el=$(id);el.textContent=((el.textContent==='…'?'':el.textContent)+s).slice(-1600);el.scrollTop=el.scrollHeight
 }
@@ -120,6 +185,7 @@ function receive(e){
   if(m.type==='room'){
     clearTimeout(watchdog);
     host=m.host;live=m.live;opened=m.opened;peerReady=m.peerReady;peerLang=m.peerLang;
+    listening=!host&&m.listening;
     if(first){
       first=false;$('lang').value=host?'gu':peerLang==='en'?'gu':'en';
       $('mode').textContent=live?'LIVE TRANSLATION':'AUDIO CHECK';
@@ -127,8 +193,8 @@ function receive(e){
       $('end').textContent=host?'End call':'Leave call';
       visible('voice',live);visible('buttons',true);visible('settings',true);
     }
-    $('my').textContent=muted?'Muted':names[$('lang').value];
-    $('their').textContent=m.peerReady?names[m.peerLang]:m.opened?'Link opened':m.peer?'Not joined':'Waiting';
+    $('my').textContent=listening?'Listen only':muted?'Muted':names[$('lang').value];
+    $('their').textContent=host&&m.listening?'Listening only':m.peerReady?names[m.peerLang]:m.opened?'Link opened':m.peer?'Not joined':'Waiting';
     visible('invite',!!m.invite);
     if(m.invite){
       $('url').value=m.invite;
@@ -136,12 +202,27 @@ function receive(e){
     }
     if(!lastError)guide();else refreshJoin();
   }
-  if(m.type==='blocked'){closeAudio();say('Not joined','Try joining again',m.reason)}
-  if(m.type==='connecting'&&ready)say('Both joined','Connecting translation','Please wait until the call is live before speaking.');
+  if(m.type==='blocked'){closeAudio(true);say('Not joined','Try joining again',m.reason)}
+  if(m.type==='connecting'&&ready){
+    paused=false;visible('problem',false);
+    say('Both joined','Connecting translation','Please wait until the call is live before speaking.');
+  }
+  if(m.type==='paused'&&ready){
+    paused=true;talking=false;clearInterval(clock);
+    src?.disconnect();node?.disconnect();
+    $('mine').value=$('remote').value=0;
+    say('Both joined','Translation paused','No new microphone audio is being sent. Your room stays open for two minutes.');
+    problem('Translation unavailable',m.reason+(host?' Retry here when ready.':' The host can retry without a new link.'));
+  }
+  if(m.type==='listenerReady'){
+    if(listening){stopMic();visible('mute',false)}
+    problem('Guest is listening only',host?'Retry translation with one Gemini session.':'Your microphone is off. The host can retry now.');
+  }
   if(m.type==='talk'&&ready&&!talking){
     rate=m.rate;talking=true;started=Date.now();visible('captions',live);
     say('Connected',live?'Speak naturally':'Audio check in progress',live?'Translation is playing on the other device. Pause naturally between ideas. No button presses needed.':'Your original voice goes directly to the other person.');
-    src.connect(node);node.connect(inp.destination);
+    if(listening)$('hint').textContent='Listen only is active. Your microphone is off.';
+    else{src.connect(node);node.connect(out.destination)}
     clock=setInterval(()=>{
       const s=Math.floor((Date.now()-started)/1000);
       $('clock').textContent=[Math.floor(s/60),s%60].map(x=>String(x).padStart(2,'0')).join(':');

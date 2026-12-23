@@ -13,6 +13,12 @@
 <p id="privacy"></p>
 <label class="check"><input id="agree" type="checkbox">I agree to the audio processing described above.</label>
 <label class="check" id="voice"><input type="checkbox" id="match">Allow Gemini to imitate my voice. Both people must opt in.</label></section>
-<div id="buttons" hidden><button id="join" disabled>Join call</button><button id="mute" hidden>Mute</button><button id="end" hidden>End call</button></div>
+<section id="problem" role="alert" hidden>
+<h2 id="problemTitle"></h2><p id="detail"></p>
+<button type="button" id="retryTranslation" hidden>Retry translation</button>
+<button type="button" id="switchListen" hidden>Switch to listen only</button>
+</section>
+<div id="buttons" hidden><button type="button" id="join" disabled>Join call</button><button type="button" id="listen" disabled hidden>Listen only</button><button type="button" id="mute" hidden>Mute</button><button type="button" id="end" hidden>End call</button></div>
+<p id="listenNote" hidden>Listen only lets you hear your partner without using a microphone. You cannot speak back in this mode.</p>
 <section id="captions" hidden><div class="row"><h2>Live captions</h2><button class="link" id="clear">Clear text</button></div><h3>What you hear</h3><div id="incoming" dir="auto" class="words">…</div><h3>What you said</h3><div id="source" dir="auto" class="words">…</div></section>
-<footer>One host · One guest · 15 minute prototype call limit</footer></main><script src="/call.js"></script></body></html>
+<footer>One host · One guest · 15 minute prototype call limit</footer></main><script src="/mic.js"></script><script src="/call.js"></script></body></html>

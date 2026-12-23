@@ -1,1 +1,1 @@
-{"name":"earbud-call","version":"2.0.0","private":true,"type":"module","engines":{"node":">=22.15.0"},"scripts":{"start":"node start.mjs","test":"node --test call.test.mjs"},"dependencies":{"ws":"^8.18.3"}}
+{"name":"earbud-call","version":"2.0.0","private":true,"type":"module","engines":{"node":">=22.15.0"},"scripts":{"start":"node start.mjs","test":"node --test"},"dependencies":{"ws":"^8.18.3"}}

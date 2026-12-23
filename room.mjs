@@ -4,6 +4,17 @@ import {randomBytes} from 'node:crypto';
 const secret=()=>randomBytes(24).toString('base64url');
 const assets=new Map([['/','index.html'],['/call.js','call.js'],['/mic.js','mic.js'],['/style.css','style.css']]);
 const languages=['gu','hi','en'];
+// Report a category only. Provider errors may include account or key details.
+function translationIssue(error){
+  const detail=[error?.code,error?.status,error?.message,error?.reason].join(' ');
+  if(/429|resource.exhausted|quota|concurrent|rate.limit/i.test(detail))
+    return 'Gemini session or quota limit. Check the host project limits before retrying.';
+  if(/401|403|unauthenticated|api.?key|permission.denied|forbidden/i.test(detail))
+    return 'Gemini denied access. The host should check the API key and project permissions, then restart RemoteCall.cmd if the key changes.';
+  if(/404|not.found|not supported|invalid.argument|model/i.test(detail))
+    return 'Gemini rejected the translation setup. Check model and language access for the host project.';
+  return 'Gemini did not connect. Check the host internet connection, API access and available sessions.';
+}
 export function setup(lang,match){
   if(!languages.includes(lang)) throw Error('Invalid language');
   const gen={responseModalities:['AUDIO'],translationConfig:{targetLanguageCode:lang,echoTargetLanguage:false}};
@@ -36,7 +47,8 @@ export function callServer(WSS,{key='',connect=()=>new WebSocket('wss://generati
  function status(){
    const inform=(i,p)=>send(p,{type:'room',host:i===0,live:!!key,maxMinutes,
      invite:i===0&&p.ready&&!pair[1]?(publicOrigin||local())+'/#'+guest:null,remote:!!publicOrigin,
-     opened:i===0&&lobby.size>0,peer:!!pair[1-i],peerReady:!!pair[1-i]?.ready,peerLang:pair[1-i]?.lang});
+     opened:i===0&&lobby.size>0,peer:!!pair[1-i],peerReady:!!pair[1-i]?.ready,peerLang:pair[1-i]?.lang,
+     listening:!!pair[1]?.listenOnly});
    pair.forEach((p,i)=>{if(p)inform(i,p)});
    for(const p of lobby)inform(1,p);
  }
@@ -48,11 +60,14 @@ export function callServer(WSS,{key='',connect=()=>new WebSocket('wss://generati
    guest=secret();
    expireLobby('Invite replaced');
  }
- function end(reason){
+ function stopTranslation(){
    const old=session;session=null;
    if(old){clearTimeout(old.timeout);clearTimeout(old.setupTimer);
      for(const socket of old.sockets)try{socket.close()}catch{}
    }
+ }
+ function end(reason){
+   stopTranslation();
    pair.forEach(p=>{if(p){p.ready=false;p.lang=null;p.muted=false}});
    both({type:'stopped',reason});status()
  }
@@ -64,6 +79,14 @@ export function callServer(WSS,{key='',connect=()=>new WebSocket('wss://generati
    if(session||!pair.every(p=>p?.ready))return;
    if(key&&pair[0].lang===pair[1].lang)return end('Choose two different listening languages and join again.');
    const current=session={sockets:[],running:false,ok:0};
+   const count=pair[1].listenOnly?1:2;
+   function pause(reason){
+     if(session!==current)return;
+     stopTranslation();
+     // Keep both participants seated. No microphone frames are forwarded while paused.
+     session={paused:true,sockets:[],timeout:setTimeout(()=>end('Translation retry expired. Please rejoin.'),120000)};
+     both({type:'paused',reason});
+   }
    function run(){
      if(session!==current||current.running)return;
      clearTimeout(current.setupTimer);current.running=true;
@@ -72,20 +95,25 @@ export function callServer(WSS,{key='',connect=()=>new WebSocket('wss://generati
    }
    if(!key)return run();
    both({type:'connecting'});
-   current.setupTimer=setTimeout(()=>end('No response from Gemini. Check the host network and API access.'),18000);
-   for(const [i,p] of pair.entries()){
+   current.setupTimer=setTimeout(()=>pause('No response from Gemini. Check the host network and API access.'),18000);
+   for(const [i,p] of pair.slice(0,count).entries()){
      const other=pair[1-i];
-     const ws=connect();current.sockets.push(ws);ws.binaryType='arraybuffer';
+     const failed=error=>pause(translationIssue(error));
+     let ws;
+     try{ws=connect()}catch(error){return failed(error)}
+     current.sockets.push(ws);ws.binaryType='arraybuffer';
      let ready=false;
-     ws.onopen=()=>{if(session===current)ws.send(JSON.stringify(setup(other.lang,p.match&&other.match)))};
-     const failed=()=>{if(session===current)end('Gemini disconnected. Check key, quota, two concurrent sessions and model access.')};
+     ws.onopen=()=>{
+       if(session!==current)return;
+       try{ws.send(JSON.stringify(setup(other.lang,p.match&&other.match)))}catch(error){failed(error)}
+     };
      ws.onerror=ws.onclose=failed;
      ws.onmessage=e=>{
        if(session!==current)return;
        try{
          const msg=JSON.parse(typeof e.data==='string'?e.data:Buffer.from(e.data).toString());
-         if(msg.error||msg.goAway)return failed();
-         if(msg.setupComplete&&!ready){ready=true;if(++current.ok===2)run()}
+         if(msg.error||msg.goAway)return failed(msg.error||msg.goAway);
+         if(msg.setupComplete&&!ready){ready=true;if(++current.ok===count)run()}
          const s=msg.serverContent;
          if(!s||!current.running)return;
          if(s.inputTranscription?.text)send(p,{type:'source',text:s.inputTranscription.text});
@@ -143,7 +171,7 @@ export function callServer(WSS,{key='',connect=()=>new WebSocket('wss://generati
        }
        if(pair[i]!==p)return;
        if(binary){
-         if(!session?.running||!p.ready||p.muted||data.length!==3200)return;
+         if(!session?.running||!p.ready||p.muted||p.listenOnly||data.length!==3200)return;
          const now=Date.now();
          if(!p.since||now-p.since>1000){p.since=now;p.count=0}
          if(++p.count>24)return end('Audio stalled. Rejoin on a faster connection.');
@@ -154,7 +182,12 @@ export function callServer(WSS,{key='',connect=()=>new WebSocket('wss://generati
        }
        msg??=JSON.parse(data.toString());
        if(msg.type==='join'&&!p.ready&&msg.consent===true&&languages.includes(msg.lang)){
-         p.ready=true;p.lang=msg.lang;p.match=msg.match===true;status();start();
+         p.ready=true;p.lang=msg.lang;p.match=msg.match===true;
+         p.listenOnly=i===1&&msg.listenOnly===true;status();start();
+       }else if(msg.type==='retryTranslation'&&i===0&&session?.paused){
+         stopTranslation();start();
+       }else if(msg.type==='listenOnly'&&i===1&&session?.paused&&!p.listenOnly){
+         p.listenOnly=true;status();both({type:'listenerReady'});
        }else if(msg.type==='mute'&&p.ready){
          p.muted=!!msg.muted;send(pair[1-i],{type:'muted',muted:p.muted});
        }else if(msg.type==='leave'){

@@ -6,7 +6,7 @@ You and your partner join once from separate devices. Both microphones stay acti
 
 1. Extract the whole ZIP. Install Node.js 24 from https://nodejs.org/en/download and cloudflared from https://developers.cloudflare.com/tunnel/downloads/ (the Cloudflare Tunnel command-line program). Confirm that node -v and cloudflared --version work in a new terminal. The launcher installs the ws package from npm on first run. No Pico controller is needed.
 2. Optional: run AudioCheck.cmd first. It launches a temporary public Cloudflare Quick Tunnel to this call service. Each person hears the other person's original voice in this test. Use non-sensitive audio. Stop the launcher with Ctrl+C and close the test tab before launching the translated call.
-3. Open RemoteCall.cmd. Enter your own Gemini developer key in the hidden prompt on the host only. Get one at https://aistudio.google.com/apikey . Check the project's quota and pricing first. It must allow two concurrent gemini-4-live-translate sessions. No key goes into either browser.
+3. Open RemoteCall.cmd. Enter your own Gemini developer key in the hidden prompt on the host only. Get one at https://aistudio.google.com/apikey . Check the project's quota and pricing first. Two-way speech uses two concurrent gemini-4-live-translate sessions. Guest listen-only mode uses one. No key goes into either browser.
 4. Wait for the host page to open in the default browser. Use the private host URL from the terminal in Chrome if needed. Close an existing host tab before opening another one. Keep the host computer awake, both browser tabs in front and the command window running.
 5. As host, choose what you want to hear (for example Gujarati), read the consent notice and press **Start room & get invite**. Allow microphone access. The link is created once the host is ready. If both of you want optional voice matching, each must enable it before starting or joining.
 6. Click **Copy invite**. Send the complete guest link privately, including the # and everything after it. Never send the address in the host browser bar. The host should see **Your partner opened the link** when the guest page connects. That status only means the page opened.
@@ -19,6 +19,15 @@ You and your partner join once from separate devices. Both microphones stay acti
 This is a 15-minute prototype per call. Both voice streams go to the host and Google in live mode. Silence can count toward usage. Do not assume free access. The regular check mode sends original audio to the other person and does not contact Gemini. Translation mode sends only translated audio and translated captions back to the listener. If the service fails it stops rather than switching to original audio. Both people must opt into voice matching to enable it. This is approximate, with no separate accent switch. A delay for language context, the network and Bluetooth is normal.
 
 The temporary public tunnel uses HTTPS and WSS, with Cloudflare and the host as intermediaries. This is not end-to-end encrypted between people. This app keeps room state in memory and does not save call recordings. Google or the tunnel provider may process or retain data under their own terms. Anyone with the complete guest URL can try to join. Never share the URL publicly. Use only with informed adults and non-confidential test speech. This project is for supervised development trials.
+
+## If the guest returns to Join call
+
+Stop the previous launcher with Ctrl+C, run the updated RemoteCall.cmd and send a fresh invite. The guest should see **Join call** and **Listen only** together. If they see only Join call before joining, check which folder the host started.
+
+- For two-way conversation use **Join call**. If microphone setup fails, the guest can fix the permission or device indicated in the message and choose **Retry microphone** without reopening the page.
+- To hear the host without talking back, choose **Listen only** after agreeing. This skips microphone access on the guest computer. For a two-way call later, end the call and share a fresh invitation.
+- **Both joined / Translation paused** means the room connection succeeded. The app stops forwarding microphone frames and keeps both participants for up to two minutes. The host can press **Retry translation**. If two simultaneous sessions are unavailable, the guest can first select **Switch to listen only**. Wait for **Guest is listening only** before retrying. A project with no available quota or an invalid key will still need attention.
+- To distinguish a Gemini problem from a connection problem, stop RemoteCall.cmd, run AudioCheck.cmd and send the new test invite. Both people must agree to sharing original audio. Translation mode never switches to original audio automatically.
 
 ## If either side is waiting
 
