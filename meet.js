@@ -328,6 +328,15 @@ async function route(id,request){
     if(!audio)throw Error('Missing audio. Check your selected device or shared tab.');
     if(outgoing){
       if(audio.getSettings().deviceId!==$('mic').value)throw Error('The selected microphone could not be verified.');
+      // Prefer cancellation that includes local Web Audio (preview and
+      // translated replies). Keep normal cancellation on other devices.
+      if(audio.getCapabilities?.().echoCancellation?.includes?.('all')){
+        try{
+          await audio.applyConstraints({...audio.getConstraints(),echoCancellation:{exact:'all'}});
+        }catch{/* Unsupported combinations leave the original mic constraints in place. */}
+        if(!current())return;
+        if(audio.getSettings().deviceId!==$('mic').value)throw Error('The selected microphone changed.');
+      }
     }else if(useCable()){
       if(!second||audio.getSettings().deviceId!==second.deviceId)throw Error('The return cable could not be verified.');
     }else{

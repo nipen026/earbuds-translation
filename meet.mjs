@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {randomBytes} from 'node:crypto';
 import {WebSocketServer} from 'ws';
 import {setup,geminiSocket,translationIssue} from './room.mjs';
+import {phraseInput,translationOutput} from './translation-stream.mjs';
 
 const assets=new Map([['/','meet.html'],['/meet.js','meet.js'],['/meet.css','meet.css'],['/mic.js','mic.js']]);
 assets.set('/voice-pitch.js','voice-pitch.js');
@@ -15,7 +16,7 @@ export function meetSetup({direction,language,accent,match}){
   config.setup.generationConfig.translationConfig.echoTargetLanguage=direction==='in';
   if(direction==='out'&&language==='en'&&accents.has(accent)){
     const dialect=accents.get(accent);
-    config.setup.systemInstruction={parts:[{text:'Translate faithfully for a professional meeting. Use natural '+dialect+' wording and pronunciation. Preserve names, numbers and technical terms.'}]};
+    config.setup.systemInstruction.parts[0].text+=' Use natural '+dialect+' wording and pronunciation for a professional meeting.';
   }
   return config;
 }
@@ -46,7 +47,8 @@ export function meetServer({key,connect=()=>geminiSocket(key)}){
   });
   // Separate sockets, one per route. Only Gemini model output can return to a browser.
   wss.on('connection',client=>{
-    let model,direction,ready=false,ended=false,preview=false,flushed=false,frames=0,checking=false;
+    let model,input,direction,ready=false,ended=false,preview=false,flushed=false,frames=0,checking=false;
+    const output=translationOutput();
     const timer=setTimeout(()=>finish('Translation setup timed out. Check the network and API access.'),20000);
     function finish(reason){
       if(ended)return;
@@ -69,7 +71,7 @@ export function meetServer({key,connect=()=>geminiSocket(key)}){
           if(checking||!ready||data.length!==3200||flushed||(preview&&frames>=80))return;
           frames++;
           if(model.readyState!==1||model.bufferedAmount>96000)return finish('Translation connection stalled.');
-          model.send(JSON.stringify({realtimeInput:{audio:{data:data.toString('base64'),mimeType:'audio/pcm;rate=16000'}}}));
+          input(data);
           return;
         }
         const msg=JSON.parse(data.toString());
@@ -88,6 +90,7 @@ export function meetServer({key,connect=()=>geminiSocket(key)}){
         const config=meetSetup(msg);
         active.set(direction,client);
         model=connect();
+        input=phraseInput(model);
         model.binaryType='arraybuffer';
         model.onopen=()=>{if(!ended)try{model.send(JSON.stringify(config))}catch(e){fail(e)}};
         model.onerror=model.onclose=fail;
@@ -105,12 +108,11 @@ export function meetServer({key,connect=()=>geminiSocket(key)}){
             }
             const content=response.serverContent;
             if(!ready||!content)return;
-            if(content.outputTranscription?.text)client.send(JSON.stringify({caption:content.outputTranscription.text}));
-            for(const part of content.modelTurn?.parts||[]){
-              const audio=part.inlineData;
-              if(!audio?.data||!/^audio\/pcm(?:;|$)/i.test(audio.mimeType))continue;
+            const {caption,audio}=output(content);
+            if(caption)client.send(JSON.stringify({caption}));
+            for(const chunk of audio){
               if(client.bufferedAmount>192000)return finish('Translation playback fell behind.');
-              client.send(Buffer.from(audio.data,'base64'),{binary:true});
+              client.send(chunk,{binary:true});
             }
           }catch(e){fail(e)}
         };

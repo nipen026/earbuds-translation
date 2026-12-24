@@ -1,6 +1,7 @@
 import http from 'node:http';
 import {readFileSync} from 'node:fs';
 import {randomBytes} from 'node:crypto';
+import {phraseInput,translationOutput} from './translation-stream.mjs';
 const secret=()=>randomBytes(24).toString('base64url');
 const assets=new Map([['/','index.html'],['/call.js','call.js'],['/mic.js','mic.js'],['/style.css','style.css']]);
 const languages=['gu','hi','en'];
@@ -31,7 +32,8 @@ export function setup(lang,match){
   if(!languages.includes(lang)) throw Error('Invalid language');
   const gen={responseModalities:['AUDIO'],translationConfig:{targetLanguageCode:lang,echoTargetLanguage:false}};
   if(!match)gen.speechConfig={voiceConfig:{prebuiltVoiceConfig:{voiceName:'Kore'}}};
-  return {setup:{model:'models/gemini-4-live-translate',inputAudioTranscription:{},outputAudioTranscription:{},generationConfig:gen}};
+  const systemInstruction={parts:[{text:'Translate each new phrase once. After a pause or a language switch, continue with the new words without restating the previous translation. Preserve deliberate repetitions by the speaker, names, numbers and technical terms.'}]};
+  return {setup:{model:'models/gemini-4-live-translate',inputAudioTranscription:{},outputAudioTranscription:{},generationConfig:gen,systemInstruction}};
 }
 export function geminiSocket(key){
  return new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(key));
@@ -93,7 +95,7 @@ export function callServer(WSS,{key='',connect=()=>geminiSocket(key),maxMinutes=
  function start(){
    if(session||!pair.every(p=>p?.ready))return;
    if(key&&pair[0].lang===pair[1].lang)return end('Choose two different listening languages and join again.');
-   const current=session={sockets:[],running:false,ok:0};
+   const current=session={sockets:[],inputs:[],running:false,ok:0};
    const count=pair[1].listenOnly?1:2;
    function pause(reason){
      if(session!==current)return;
@@ -117,6 +119,8 @@ export function callServer(WSS,{key='',connect=()=>geminiSocket(key),maxMinutes=
      let ws;
      try{ws=connect()}catch(error){return failed(error)}
      current.sockets.push(ws);ws.binaryType='arraybuffer';
+     current.inputs.push(phraseInput(ws));
+     const output=translationOutput();
      let ready=false;
      ws.onopen=()=>{
        if(session!==current)return;
@@ -132,11 +136,9 @@ export function callServer(WSS,{key='',connect=()=>geminiSocket(key),maxMinutes=
          const s=msg.serverContent;
          if(!s||!current.running)return;
          if(s.inputTranscription?.text)send(p,{type:'source',text:s.inputTranscription.text});
-         if(s.outputTranscription?.text)send(other,{type:'translation',text:s.outputTranscription.text});
-         for(const part of s.modelTurn?.parts||[]){
-           const a=part.inlineData;
-           if(a?.data&&a.mimeType?.startsWith('audio/pcm'))deliver(other,Buffer.from(a.data,'base64'));
-         }
+         const {caption,audio}=output(s);
+         if(caption)send(other,{type:'translation',text:caption});
+         for(const chunk of audio)deliver(other,chunk);
          // A sentence boundary never ends the call.
        }catch{failed()}
      };
@@ -193,7 +195,7 @@ export function callServer(WSS,{key='',connect=()=>geminiSocket(key),maxMinutes=
          if(!key)return deliver(pair[1-i],data);
          const out=session.sockets[i];
          if(out.readyState!==1||out.bufferedAmount>180000)return end('Audio connection is too slow.');
-         out.send(JSON.stringify({realtimeInput:{audio:{data:data.toString('base64'),mimeType:'audio/pcm;rate=16000'}}}));return
+         session.inputs[i](data);return
        }
        msg??=JSON.parse(data.toString());
        if(msg.type==='join'&&!p.ready&&msg.consent===true&&languages.includes(msg.lang)){

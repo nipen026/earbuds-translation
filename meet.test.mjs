@@ -5,6 +5,7 @@ import {WebSocket} from 'ws';
 import {meetServer,meetSetup} from './meet.mjs';
 import {pitchMeter,pitchRate} from './voice-pitch.js';
 import {translationIssue} from './room.mjs';
+import {translationOutput} from './translation-stream.mjs';
 
 test('Preview compares voiced frames at the two stream sample rates across packet boundaries',()=>{
   for(const [rate,hz] of [[16000,120],[24000,215],[16000,285]]){
@@ -68,6 +69,74 @@ const wait=async predicate=>{
     await new Promise(resolve=>setTimeout(resolve,10));
   }
 };
+
+test('Meet streams only the new portion of a repeated translation and preserves a fresh utterance',async t=>{
+  const {models,open}=await fixture(t);
+  const out=await open('out',{match:true,accent:'in'});
+  await wait(()=>models[0]?.sent.length);
+  const model=models[0];
+  model.emit({setupComplete:{}});
+  const packet=(text,...buffers)=>model.emit({serverContent:{
+    outputTranscription:{text},modelTurn:{parts:buffers.map(b=>({inlineData:{
+      mimeType:'audio/pcm;rate=24000',data:b.toString('base64')
+    }}))}
+  }});
+  // Distinct test bytes stand in for model responses. Captions can arrive separately.
+  const samples=Buffer.alloc(14400);
+  for(let i=0;i<samples.length;i+=2)samples.writeInt16LE(i-7200,i);
+  const hello=samples.subarray(0,4800),question=samples.subarray(4800,9600),again=samples.subarray(9600);
+  packet('Hello',hello);
+  packet('Hello, how are you?',Buffer.concat([hello,question]));
+  packet('',question);
+  model.emit({serverContent:{turnComplete:true}});
+  packet(' Hello, hello!',again);
+  packet(' END');
+  await wait(()=>out.messages.at(-1)?.caption===' END');
+  const played=Buffer.concat(out.messages.filter(Buffer.isBuffer));
+  assert.equal(played.length,samples.length);
+  assert(played.equals(samples));
+  assert.equal(out.messages.map(m=>m.caption).join(''),'Hello, how are you? Hello, hello! END');
+});
+
+test('Replay history is separate per stream and keeps new speech, silence and deliberate repeats',()=>{
+  const out=translationOutput(),incoming=translationOutput();
+  const packet=(...chunks)=>({modelTurn:{parts:chunks.map(b=>({inlineData:{
+    mimeType:'audio/pcm;rate=24000',data:b.toString('base64')
+  }}))}});
+  const a=Buffer.alloc(4800),b=Buffer.alloc(4800),silence=Buffer.alloc(4800);
+  for(let i=0;i<a.length;i+=2){
+    a.writeInt16LE(i,i);
+    b.writeInt16LE(i+1,i);
+  }
+  assert.deepEqual(out(packet(a,b),0).audio,[a,b]);
+  assert.deepEqual(out(packet(a,b,silence,silence),100).audio,[silence,silence]);
+  assert.deepEqual(incoming(packet(a),200).audio,[a]);
+  assert.deepEqual(out(packet(a),3000).audio,[a]);
+  const fresh=Buffer.from(a);
+  fresh.writeInt16LE(-20,4000);
+  assert.deepEqual(out(packet(fresh),3100).audio,[fresh]);
+  out({turnComplete:true},3200);
+  assert.deepEqual(out(packet(a),3300).audio,[a]);
+  assert.equal(out({outputTranscription:{text:'કેમ'}},3400).caption,'કેમ');
+  assert.equal(out({outputTranscription:{text:'કેમ છો?'}},3500).caption,' છો?');
+  assert.equal(out({outputTranscription:{text:' કેમ છો?'}},3600).caption,' કેમ છો?');
+});
+
+test('Quiet gaps flush once after speech without cutting or resending a microphone frame',async t=>{
+  const {models,open}=await fixture(t);
+  const out=await open('out');
+  await wait(()=>models[0]?.sent.length);
+  models[0].emit({setupComplete:{}});
+  await wait(()=>out.messages[0]?.ready);
+  const quiet=Buffer.alloc(3200),word=Buffer.alloc(3200,10);
+  const gap=Array(9).fill(quiet);
+  const frames=[...gap,word,quiet,quiet,word,...gap,word,...gap];
+  for(const frame of frames)out.ws.send(frame);
+  await wait(()=>models[0].sent.filter(m=>m.realtimeInput?.audio).length===frames.length);
+  const inputs=models[0].sent.slice(1).map(m=>m.realtimeInput);
+  assert.deepEqual(inputs.flatMap((m,i)=>m.audioStreamEnd?[i]:[]),[19,30]);
+  assert.deepEqual(inputs.filter(m=>m.audio).map(m=>m.audio.data),frames.map(f=>f.toString('base64')));
+});
 
 test('Meet rejects missing consent, incorrect local tokens and duplicate routes before model access',async t=>{
   const {open,models,url}=await fixture(t);
