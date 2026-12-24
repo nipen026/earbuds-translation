@@ -14,8 +14,8 @@
 <h2>Before you unmute in Google Meet</h2>
 <ol>
 <li>Install <a href="https://vb-audio.com/Cable/" rel="noreferrer" target="_blank">VB-CABLE</a> on Windows. Keep your earbuds as the default playback device.</li>
-<li>In Meet → Settings → Audio, select <b>CABLE Output</b> as microphone and <b>your earbuds</b> as speakers. Keep Meet muted during setup.</li>
-<li>Check devices here, then start. Choose the <b>Meet tab</b> with <b>Share tab audio</b> enabled when prompted.</li>
+<li>In Meet → Settings → Audio, select <b>CABLE Output</b> as microphone. Keep Meet muted during setup.</li>
+<li id="guideRoute">Use earbuds as Meet speakers. Choose the Meet tab with Share tab audio when prompted.</li>
 </ol>
 <button id="scan">Check audio devices</button>
 <small id="devices">This briefly requests mic permission to list devices. No audio is sent during this check.</small>
@@ -27,18 +27,25 @@
 <label for="language">What participants hear</label><select id="language"><option value="en">English</option><option value="hi">Hindi</option><option value="gu">Gujarati</option></select>
 <label for="accent">English pronunciation preference</label>
 <select id="accent"><option value="in">Indian English</option><option value="us">American English</option><option value="uk">British English</option><option value="natural">Natural</option></select>
-<label class="check"><input type="checkbox" id="match" checked>Approximate my voice</label>
-<small>Voice and accent can vary. Speech already in the target language is suppressed.</small>
+<label class="check"><input type="checkbox" id="match" checked>Match my voice from live speech</label>
+<small>Gemini estimates tone, pitch and pace as you speak. Voice and accent can vary. Speech already in the target language is suppressed.</small>
+<div class="preview">
+<button id="preview" disabled>Preview my translated voice</button>
+<small id="previewHint" role="status">Check devices first. Preview sends up to 8 seconds of your speech to Gemini and plays the translation only in your headphones. Usage may cost money.</small>
+</div>
 <label for="outSource">Microphone signal</label><meter id="outSource" min="0" max="1" value="0"></meter>
-<div class="output"><b>To virtual mic</b><meter id="outLevel" min="0" max="1" value="0"></meter><div id="outCaption" dir="auto">Translated speech appears here.</div></div>
+<div class="output"><b id="destination">To virtual mic</b><meter id="outLevel" min="0" max="1" value="0"></meter><div id="outCaption" dir="auto">Translated speech appears here.</div></div>
 </section>
 <section>
 <div class="line"><h2>Meet → You</h2><span id="inState">Off</span></div>
 <label for="ears">Your earbuds or headphones</label><select id="ears"><option value="">Check devices first</option></select>
 <label for="incoming">What you hear</label><select id="incoming"><option value="gu">Gujarati</option><option value="hi">Hindi</option><option value="en">English</option><option value="off">Original voices via Meet</option></select>
+<label for="source">How to receive replies</label>
+<select id="source"><option value="tab">Chrome tab with audio</option><option value="cable">Second cable · no tab sharing</option></select>
+<small id="routeHint"></small>
 <label class="check"><input type="checkbox" id="others">Approximate other speakers’ voices with their permission</label>
-<small>Otherwise, replies use a standard voice. Only the selected tab’s audio goes to Gemini. No video is sent.</small>
-<label for="inSource">Meet tab signal</label><meter id="inSource" min="0" max="1" value="0"></meter>
+<small>Otherwise, replies use a standard voice. The selected audio goes to Gemini. No video is sent.</small>
+<label for="inSource" id="signalLabel">Meet tab signal</label><meter id="inSource" min="0" max="1" value="0"></meter>
 <div class="output"><b>To your earbuds</b><meter id="inLevel" min="0" max="1" value="0"></meter><div id="inCaption" dir="auto">Translated replies appear here.</div></div>
 </section>
 </div>

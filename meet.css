@@ -26,3 +26,5 @@ button{cursor:pointer;color:white;background:#096c58;border:none;font-weight:600
 button:hover{filter:brightness(1.1)}button:disabled{opacity:.5;cursor:default}#scan{background:#adf1ce;color:#103a36}
 .actions button{flex:1}#stop{background:#9d3929}
 @media(max-width:690px){.routes{grid-template-columns:minmax(0,1fr)}section{padding:16px}.actions{flex-wrap:wrap}}
+.preview{margin-top:14px;padding:12px;border:1px solid #c7dfd5;border-radius:12px;background:#f2faf6}
+.preview button{width:100%;font-size:14px}#routeHint{color:#14634f}#routeHint.error{color:#9f3526}

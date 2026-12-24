@@ -45,7 +45,7 @@ export function meetServer({key,connect=()=>geminiSocket(key)}){
   });
   // Separate sockets, one per route. Only Gemini model output can return to a browser.
   wss.on('connection',client=>{
-    let model,direction,ready=false,ended=false;
+    let model,direction,ready=false,ended=false,preview=false,flushed=false,frames=0;
     const timer=setTimeout(()=>finish('Translation setup timed out. Check the network and API access.'),20000);
     function finish(reason){
       if(ended)return;
@@ -65,14 +65,22 @@ export function meetServer({key,connect=()=>geminiSocket(key)}){
       if(ended)return;
       try{
         if(binary){
-          if(!ready||data.length!==3200)return;
+          if(!ready||data.length!==3200||flushed||(preview&&frames>=80))return;
+          frames++;
           if(model.readyState!==1||model.bufferedAmount>96000)return finish('Translation connection stalled.');
           model.send(JSON.stringify({realtimeInput:{audio:{data:data.toString('base64'),mimeType:'audio/pcm;rate=16000'}}}));
           return;
         }
         const msg=JSON.parse(data.toString());
+        if(msg.endPreview===true&&preview&&ready&&!flushed){
+          flushed=true;
+          model.send(JSON.stringify({realtimeInput:{audioStreamEnd:true}}));
+          return;
+        }
         if(model||msg.token!==token||msg.consent!==true)return finish('Open the private link from MeetTranslate.cmd and confirm consent.');
         direction=msg.direction;
+        preview=msg.preview===true;
+        if(preview&&(direction!=='out'||msg.match!==true))return finish('Voice preview requires your own microphone and live voice matching.');
         if(active.has(direction))return finish('This direction is already in use. Stop the previous session first.');
         const config=meetSetup(msg);
         active.set(direction,client);

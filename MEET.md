@@ -2,6 +2,24 @@
 
 Use **MeetTranslate.cmd** with an ordinary Google Meet meeting in desktop Chrome. Other participants use Meet as usual. There is no public tunnel or additional invitation. Start the translator once per meeting. It runs continuously after permission is granted. The translator cannot detect meeting membership or change Meet settings on your behalf.
 
+## Preview your translated voice before a call
+
+With Meet muted and headphones connected, press **Check audio devices**. Keep **Match my voice from live speech** enabled. Choose **Preview my translated voice**. When you see **Speak now**, say one sentence in Gujarati or Hindi for English output. Try **Natural** instead of **Indian English** if you prefer less pronunciation guidance.
+
+Preview sends up to eight seconds of your own microphone audio to Gemini. It can incur usage charges. Only the selected physical headphones receive the translated sample. The app closes that session before live translation and saves no recording or voice profile. Gemini matches your live speech on the fly. The preview is a sound check and cannot guarantee identical results during the call. Tell the interviewer that the translated voice is AI-generated from your speech and get permission before enabling translation.
+
+## Choose how to hear replies
+
+| What you hear | How to receive replies | Meet speakers | Tab sharing |
+| --- | --- | --- | --- |
+| Gujarati | Chrome tab with audio | Headphones | Required |
+| Gujarati | Second cable · no tab sharing | CABLE-A Input or the exact additional device shown | None |
+| Original voices via Meet | Directly in Meet | Headphones | None |
+
+For translated replies without tab sharing, install an [additional VB-CABLE pair](https://vb-audio.com/Cable/VirtualCables.htm) if needed. It may cost extra. Keep the standard cable for outgoing English. Set only the Meet speaker to the additional playback endpoint shown by the translator. The translator opens the corresponding recording endpoint automatically and plays Gujarati in your headphones. Never send system sounds or other apps to either cable. **CABLE In 16ch** on the standard cable is not a second independent pair.
+
+In second-cable mode the translator cannot tell when the meeting ends. Stop it explicitly, then restore your Meet speakers to your headphones. Normal OS microphone indicators still apply. When sharing a tab, Chrome controls its sharing border and stop button.
+
 ## First use
 
 1. Install [Node.js 24](https://nodejs.org/en/download) and the standard Windows [VB-CABLE driver](https://vb-audio.com/Cable/) from VB-Audio. Extract the driver package, run its installer as administrator and restart Windows. Use headphones for Windows default and communications playback. Keep other apps, system sounds and microphone monitoring off the cable.
@@ -10,14 +28,14 @@ Use **MeetTranslate.cmd** with an ordinary Google Meet meeting in desktop Chrome
 | Setting | Select |
 | --- | --- |
 | Meet microphone | CABLE Output (VB-Audio Virtual Cable) |
-| Meet speakers | Earbuds or headphones |
+| Meet speakers | Earbuds or headphones, or the indicated second cable in audio-only translation mode |
 | Translator microphone | Physical USB, laptop or earbud microphone |
 | Translator headphones | Earbuds or headphones |
 | Translator output to Meet | CABLE Input, selected automatically |
 
 3. Run **MeetTranslate.cmd**. Enter your [Gemini developer key](https://aistudio.google.com/apikey) at the hidden prompt. Keep the terminal open. If another browser opens, copy the printed local address into the same Chrome profile as Meet. Keep this link private.
 4. Press **Check audio devices**. Confirm both physical devices. Inform all participants and obtain agreement before translating. The defaults request Indian English for the meeting and Gujarati for you. Matching your voice is enabled. Incoming replies use a standard voice unless you enable voice matching with permission.
-5. Press **Start translation**. Choose the **Chrome tab** running Meet and enable **Share tab audio**. The translator requests suppression of local tab playback and disables the shared video track. It sends only audio to Gemini. Verify the selected tab and stop before using that tab for anything else.
+5. Press **Start translation**. Only in Chrome tab mode, choose the **Chrome tab** running Meet and enable **Share tab audio**. The translator requests suppression of local tab playback and disables the shared video track. It sends only audio to Gemini. Verify the selected tab and stop before using that tab for anything else.
 6. Wait for both routes to show **Live**. Test privately with one consenting listener first. Follow the checks below before a work meeting.
 7. **Mute my translation** stops your microphone capture and closes its translation stream. Incoming translation continues. Muting only in Meet does not stop Gemini processing. Use **Stop translation** before leaving and close the terminal. Leaving a meeting without closing its tab can leave the translator running.
 

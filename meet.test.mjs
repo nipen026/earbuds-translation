@@ -67,6 +67,32 @@ test('Meet rejects missing consent, incorrect local tokens and duplicate routes 
   assert.equal(models.length,1);
 });
 
+test('Voice preview uses a separate matched session, caps input and never replays into the call',async t=>{
+  const {models,open}=await fixture(t);
+  const invalid=await open('in',{preview:true,match:true});
+  await wait(()=>invalid.messages.length);
+  assert(invalid.messages[0].error);
+  assert.equal(models.length,0);
+  const sample=await open('out',{preview:true,match:true,accent:'in'});
+  await wait(()=>models[0]?.sent.length);
+  assert.equal(models[0].sent[0].setup.generationConfig.speechConfig,undefined);
+  models[0].emit({setupComplete:{}});
+  await wait(()=>sample.messages[0]?.ready);
+  for(let i=0;i<85;i++)sample.ws.send(Buffer.alloc(3200,5));
+  sample.ws.send(JSON.stringify({endPreview:true}));
+  await wait(()=>models[0].sent.at(-1)?.realtimeInput?.audioStreamEnd);
+  assert.equal(models[0].sent.filter(msg=>msg.realtimeInput?.audio).length,80);
+  sample.ws.close();
+  await wait(()=>models[0].readyState===3);
+  const live=await open('out',{match:true,accent:'in'});
+  await wait(()=>models[1]?.sent.length);
+  assert.deepEqual(models[1].sent,[models[0].sent[0]]);
+  models[0].emit({serverContent:{outputTranscription:{text:'late sample'}}});
+  models[1].emit({setupComplete:{}});
+  await wait(()=>live.messages.length);
+  assert.deepEqual(live.messages,[{ready:true}]);
+});
+
 test('Only model output goes to the matching Meet route and a quota failure never forwards mic frames',async t=>{
   const {models,open}=await fixture(t);
   const out=await open('out');
