@@ -7,7 +7,8 @@
 </head>
 <body>
 <main>
-<header><strong><span class="logo">≈</span> Earbud Lab</strong><span id="status" role="status">Setup</span></header>
+<header><strong><span class="logo">≈</span> Earbud Lab</strong><button id="toggle" aria-controls="details" aria-expanded="true" hidden>Hide details</button><span id="status" role="status">Setup</span></header>
+<div id="details">
 <h1>Meet translator</h1>
 <p class="lead">Speak naturally. Your meeting hears translated speech and you hear replies in your earbuds.</p>
 <section id="guide">
@@ -29,9 +30,13 @@
 <select id="accent"><option value="in">Indian English</option><option value="us">American English</option><option value="uk">British English</option><option value="natural">Natural</option></select>
 <label class="check"><input type="checkbox" id="match" checked>Match my voice from live speech</label>
 <small>Gemini estimates tone, pitch and pace as you speak. Voice and accent can vary. Speech already in the target language is suppressed.</small>
+<label class="check"><input type="checkbox" id="quiet">Quiet room with headphones</label>
+<small>Request less microphone processing to preserve softer speech. Leave off in a noisy room.</small>
 <div class="preview">
 <button id="preview" disabled>Preview my translated voice</button>
 <small id="previewHint" role="status">Check devices first. Preview sends up to 8 seconds of your speech to Gemini and plays the translation only in your headphones. Usage may cost money.</small>
+<small id="pitchResult" role="status">The preview also checks your pitch locally. No recording is saved.</small>
+<label class="check" id="tuneRow" hidden><input type="checkbox" id="tune">Use this adjustment for the next preview and call</label>
 </div>
 <label for="outSource">Microphone signal</label><meter id="outSource" min="0" max="1" value="0"></meter>
 <div class="output"><b id="destination">To virtual mic</b><meter id="outLevel" min="0" max="1" value="0"></meter><div id="outCaption" dir="auto">Translated speech appears here.</div></div>
@@ -40,8 +45,8 @@
 <div class="line"><h2>Meet → You</h2><span id="inState">Off</span></div>
 <label for="ears">Your earbuds or headphones</label><select id="ears"><option value="">Check devices first</option></select>
 <label for="incoming">What you hear</label><select id="incoming"><option value="gu">Gujarati</option><option value="hi">Hindi</option><option value="en">English</option><option value="off">Original voices via Meet</option></select>
-<label for="source">How to receive replies</label>
-<select id="source"><option value="tab">Chrome tab with audio</option><option value="cable">Second cable · no tab sharing</option></select>
+<label for="source" id="sourceLabel" hidden>How to receive replies</label>
+<select id="source" hidden><option value="tab">Chrome tab with audio</option><option value="cable">Second cable · no tab sharing</option></select>
 <small id="routeHint"></small>
 <label class="check"><input type="checkbox" id="others">Approximate other speakers’ voices with their permission</label>
 <small>Otherwise, replies use a standard voice. The selected audio goes to Gemini. No video is sent.</small>
@@ -49,14 +54,16 @@
 <div class="output"><b>To your earbuds</b><meter id="inLevel" min="0" max="1" value="0"></meter><div id="inCaption" dir="auto">Translated replies appear here.</div></div>
 </section>
 </div>
+</div>
 <section class="controls">
 <div id="checks">
 <label class="check"><input type="checkbox" id="routing">I checked that Meet uses CABLE Output, not my physical microphone, and other apps are not playing to this cable.</label>
 <label class="check"><input type="checkbox" id="consent">Everyone agrees to the selected translation and voice settings, including sending audio to Google Gemini. Usage may cost money.</label>
 </div>
 <div id="notice" role="alert">Check devices and confirm both settings to start.</div>
-<div class="actions"><button id="start" disabled>Start translation</button><button id="mute" hidden>Mute my translation</button><button id="stop" hidden>Stop translation</button></div>
+<div class="actions"><button id="start" disabled>Start translation</button><button id="mute" hidden>Mute my translation</button><button id="sharing" hidden>Stop tab sharing</button><button id="stop" hidden>Stop translation</button></div>
+<small id="sharingHint" hidden>Stopping tab sharing restores original replies. Your microphone stays live unless you mute it. Chrome controls its own sharing border.</small>
 <small>Meet mute does not stop Gemini processing. Mute here to stop sending your voice, or stop translation before leaving the meeting.</small>
 </section>
-</main><script src="/meet.js"></script>
+</main><script type="module" src="/meet.js"></script>
 </body></html>

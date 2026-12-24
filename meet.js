@@ -1,9 +1,40 @@
-'use strict';
+import {pitchMeter,pitchRate} from './voice-pitch.js';
 const $=id=>document.getElementById(id);
 const media=navigator.mediaDevices;
 const token=location.hash.slice(1);
 const routes=new Map();
 let cable='',active=false,generation=0,second=null,previewing=false;
+let started=false;
+let adjustment=1;
+function clearPitch(){
+  adjustment=1;
+  $('tune').checked=false;
+  $('tuneRow').hidden=true;
+  $('pitchResult').textContent='The preview also checks your pitch locally. No recording is saved.';
+}
+function comparePitch(r){
+  const original=r.micPitch.median(),translated=r.modelPitch.median();
+  const factor=pitchRate(original,translated);
+  clearPitch();
+  if(!factor){
+    $('pitchResult').textContent='No reliable pitch comparison. Try a longer sentence in a quiet room.';
+    return;
+  }
+  const summary='Typical pitch was '+Math.round(original)+' Hz for you and '+Math.round(translated)+' Hz for the translation. ';
+  if(factor===1){
+    $('pitchResult').textContent=summary+'No adjustment needed.';
+    return;
+  }
+  adjustment=factor;
+  $('pitchResult').textContent=summary+'Try '+(factor<1?'lowering':'raising')+' pitch and speed by '+Math.abs(100-factor*100).toFixed(1)+'%. Listen again before using it.';
+  $('tuneRow').hidden=false;
+}
+function showDetails(show){
+  $('details').hidden=!show;
+  $('toggle').textContent=show?'Hide details':'Show details';
+  $('toggle').setAttribute('aria-expanded',String(show));
+}
+$('toggle').onclick=()=>showDetails($('details').hidden);
 const virtual=/vb-audio|\bcable (input|output)|voicemeeter|stereo mix|loopback|what u hear/i;
 const explicit=d=>d.deviceId&&!['default','communications'].includes(d.deviceId);
 const cablePlayback=d=>d.kind==='audiooutput'&&/\bCABLE Input\b/i.test(d.label)&&/VB-Audio/i.test(d.label);
@@ -22,6 +53,7 @@ function findSecondCable(list){
 }
 function routeGuide(){
   const original=$('incoming').value==='off';
+  $('sourceLabel').hidden=$('source').hidden=!second||original;
   const missing=useCable()&&!second;
   $('source').disabled=active||original;
   $('routeHint').classList.toggle('error',missing);
@@ -35,7 +67,7 @@ function routeGuide(){
 }
 function refresh(){
   const missing=routeGuide();
-  for(const id of ['mic','ears','language','incoming','match','scan'])$(id).disabled=active;
+  for(const id of ['mic','ears','language','incoming','match','scan','quiet','tune'])$(id).disabled=active;
   $('accent').disabled=active||$('language').value!=='en';
   $('others').disabled=active||$('incoming').value==='off';
   const ready=!!(cable&&$('mic').value&&$('ears').value);
@@ -46,13 +78,22 @@ function refresh(){
   $('start').hidden=active;
   $('stop').hidden=!active;
   $('checks').hidden=active;
-  $('mute').hidden=previewing||!active||!routes.get('out')?.live;
+  const shareable=started&&!useCable()&&$('incoming').value!=='off';
+  $('toggle').hidden=!started;
+  $('mute').hidden=!started;
+  $('mute').disabled=routes.has('out')&&!routes.get('out').live;
+  $('mute').textContent=routes.has('out')?'Mute my translation':'Resume my translation';
+  $('sharing').hidden=$('sharingHint').hidden=!shareable;
+  $('sharing').textContent=routes.has('in')?'Stop tab sharing':'Share Meet tab';
+  $('sharing').disabled=routes.has('in')&&!routes.get('in').live;
+  if(started)$('status').textContent=(routes.get('out')?.live?'Mic live':'Mic off')+(shareable?(routes.get('in')?.live?' · Sharing tab':' · Tab off'):'');
   if(!active&&ready){
     if(missing)notice($('routeHint').textContent,true);
     else notice($('start').disabled?'Confirm the two checks to start.':'Ready. Keep Meet muted until translation is live.');
   }
 }
-for(const id of ['routing','consent','language','incoming','mic','ears','match','others','accent','source'])$(id).onchange=()=>{
+for(const id of ['routing','consent','language','incoming','mic','ears','match','others','accent','source','quiet'])$(id).onchange=()=>{
+  if(['mic','match','accent','language','quiet'].includes(id))clearPitch();
   if(['incoming','source','ears','mic'].includes(id))$('routing').checked=false;
   if(['incoming','source','match','others'].includes(id))$('consent').checked=false;
   refresh();
@@ -83,11 +124,14 @@ $('scan').onclick=async()=>{
     if(!media||!window.AudioContext||!AudioContext.prototype.setSinkId)throw Error('Open the private address in current desktop Chrome on Windows.');
     const permission=await media.getUserMedia({audio:true});
     const list=await media.enumerateDevices().finally(()=>permission.getTracks().forEach(t=>t.stop()));
+    const previousMic=$('mic').value;
     choices('mic',list.filter(d=>physical(d,'audioinput')));
+    if(previousMic!==$('mic').value)clearPitch();
     choices('ears',list.filter(d=>physical(d,'audiooutput')));
     cable=list.find(d=>explicit(d)&&cablePlayback(d))?.deviceId||'';
     checkDevices(list,false);
     second=findSecondCable(list);
+    if(!second)$('source').value='tab';
     $('previewHint').textContent='Keep Meet muted. Preview sends up to 8 seconds of your speech to Gemini and plays only in headphones. Usage may cost money.';
     $('devices').textContent='CABLE Input → CABLE Output detected. Verify both physical devices below.';
     notice('Confirm the two checks to start.');
@@ -114,7 +158,7 @@ function closeRoute(direction){
 function stop(msg,error=false){
   if(previewing)$('previewHint').textContent=msg+' No voice profile is stored. Another preview sends speech to Gemini.';
   previewing=false;
-  active=false;generation++;
+  active=false;started=false;generation++;showDetails(true);
   closeRoute('out');closeRoute('in');
   $('status').textContent=error?'Stopped':'Setup';
   $('routing').checked=$('consent').checked=false;
@@ -122,12 +166,20 @@ function stop(msg,error=false){
   refresh();notice(msg,error);
 }
 function fail(r,msg){
-  if(routes.get(r.id)===r)stop((r.preview?'Preview. ':r.id==='out'?'You → Meet. ':'Meet → You. ')+msg+' Keep Meet muted.',true);
+  if(routes.get(r.id)!==r)return;
+  if(started&&r.id==='in'&&!useCable())return stopSharing(msg);
+  stop((r.preview?'Preview. ':r.id==='out'?'You → Meet. ':'Meet → You. ')+msg+' Keep Meet muted.',true);
+}
+function stopSharing(reason=''){
+  closeRoute('in');
+  refresh();
+  notice((reason?reason+' ':'')+'Tab sharing is off. You hear original replies. '+(routes.get('out')?.live?'Your translated mic is still live.':'Your mic is off.'),!!reason);
 }
 function playback(r,raw){
   if(!r.live||r.output.sinkId!==r.sink)return fail(r,'Playback device changed.');
   const pcm=new Int16Array(raw);
   if(!pcm.length)return;
+  r.modelPitch?.push(pcm);
   const buffer=r.output.createBuffer(1,pcm.length,24000);
   const values=buffer.getChannelData(0);
   let peak=0;
@@ -136,11 +188,12 @@ function playback(r,raw){
     peak=Math.max(peak,Math.abs(values[i]));
   }
   const sound=r.output.createBufferSource();
-  sound.buffer=buffer;sound.connect(r.output.destination);
+  sound.buffer=buffer;sound.playbackRate.value=r.rate;sound.connect(r.output.destination);
   const now=r.output.currentTime;
-  const at=Math.max(now+.05,r.next);
+  // Leave room for packet jitter at the start of a phrase, then play continuously.
+  const at=r.next>now+.005?r.next:now+.14;
   if(at-now>6)return fail(r,'Playback fell behind.');
-  sound.start(at);r.next=at+buffer.duration;
+  sound.start(at);r.next=at+buffer.duration/r.rate;
   r.heard=true;
   $(r.id+'Level').value=Math.min(1,peak*3);
   sound.onended=()=>{if(routes.get(r.id)===r&&r.output.currentTime>=r.next-.01)$(r.id+'Level').value=0};
@@ -163,6 +216,7 @@ function beginPreview(r){
       if(remaining>0&&r.output.state==='running'){
         r.previewTimer=setTimeout(finish,remaining*1000+100);return;
       }
+      if(r.heard&&r.modelPitch)comparePitch(r);
       stop(r.heard?'Preview finished. Live matching uses your voice as you speak.':'No translation received. Try speaking a full sentence in a different language.',!r.heard);
     };
     r.previewTimer=setTimeout(finish,5000);
@@ -170,7 +224,8 @@ function beginPreview(r){
 }
 function beginWhenReady(){
   const expected=previewing||$('incoming').value==='off'?1:2;
-  if(routes.size!==expected||[...routes.values()].some(r=>!r.ready))return;
+  if(!started&&routes.size!==expected)return;
+  if([...routes.values()].some(r=>!r.ready))return;
   for(const r of routes.values()){
     if(r.live)continue;
     r.live=true;
@@ -178,9 +233,8 @@ function beginWhenReady(){
     if(r.preview)return beginPreview(r);
     $(r.id+'State').textContent='Live';
   }
-  $('status').textContent='Live';
-  $('mute').textContent='Mute my translation';
-  notice('Translation is live. Confirm CABLE Output in Meet before unmuting. Stop here before leaving Meet.');
+  started=true;
+  notice(routes.has('out')?'Translation is live. Confirm CABLE Output in Meet before unmuting. Stop here before leaving Meet.':'Incoming translation is live. Your microphone stays off.');
   refresh();
 }
 function connect(r){
@@ -210,6 +264,11 @@ function connect(r){
 async function route(id,request){
   const outgoing=id==='out';
   const r={id,next:0,preview:previewing,sink:outgoing&&!previewing?cable:$('ears').value};
+  r.rate=outgoing&&$('match').checked&&$('tune').checked?adjustment:1;
+  if(r.preview&&r.rate===1){
+    r.micPitch=pitchMeter(16000);
+    r.modelPitch=pitchMeter(24000);
+  }
   routes.set(id,r);
   $(id+'Caption').textContent='';$(id+'State').textContent='Starting';
   r.timer=setTimeout(()=>fail(r,'Setup timed out. Check permissions and API access.'),45000);
@@ -230,7 +289,11 @@ async function route(id,request){
       video.enabled=false;
       if(audio.getSettings().suppressLocalAudioPlayback===false)throw Error('Local tab playback could not be suppressed. Use desktop Chrome.');
     }
-    for(const track of stream.getTracks())track.onended=()=>fail(r,'Audio device or shared tab disconnected.');
+    for(const track of stream.getTracks())track.onended=()=>{
+      if(!current())return;
+      if(!outgoing&&!useCable()&&started)return stopSharing();
+      fail(r,'Audio device or shared tab disconnected.');
+    };
     await media.enumerateDevices().then(checkDevices);
     if(!current())return;
     // No source node ever connects to a speaker or cable. Only model responses use r.output.
@@ -250,6 +313,7 @@ async function route(id,request){
     r.node.port.onmessage=event=>{
       if(!current()||!r.live||r.socket.readyState!==1)return;
       if(r.socket.bufferedAmount>64000)return fail(r,'Connection too slow.');
+      r.micPitch?.push(event.data);
       let peak=0;
       for(let i=0;i<event.data.length;i+=4)peak=Math.max(peak,Math.abs(event.data[i]));
       $(id+'Source').value=Math.min(1,peak/10000);
@@ -261,7 +325,10 @@ async function route(id,request){
   }
 }
 function startMic(){
-  return route('out',media.getUserMedia({audio:{deviceId:{exact:$('mic').value},echoCancellation:true,noiseSuppression:true},video:false}));
+  const quiet=$('quiet').checked;
+  const audio={deviceId:{exact:$('mic').value},channelCount:1,echoCancellation:true,noiseSuppression:!quiet};
+  if(quiet)audio.autoGainControl=false;
+  return route('out',media.getUserMedia({audio,video:false}));
 }
 $('preview').onclick=()=>{
   if(previewing)return stop('Preview stopped.');
@@ -272,6 +339,21 @@ $('preview').onclick=()=>{
   notice('Starting headphone preview. No meeting audio is being captured.');
   try{startMic()}catch(e){stop(e.message,true)}
 };
+function shareTab(){
+  if(!media.getDisplayMedia)throw Error('Tab audio requires desktop Chrome.');
+  route('in',media.getDisplayMedia({
+    video:true,audio:{suppressLocalAudioPlayback:true},selfBrowserSurface:'exclude',
+    surfaceSwitching:'exclude',systemAudio:'exclude',monitorTypeSurfaces:'exclude'
+  }));
+}
+$('sharing').onclick=()=>{
+  if(!started||useCable()||$('incoming').value==='off')return;
+  if(routes.has('in'))return stopSharing();
+  try{
+    shareTab();refresh();
+    notice('Choose your Meet tab with Share tab audio. Your outgoing microphone setting stays the same.');
+  }catch(e){stopSharing(e.message)}
+};
 $('start').onclick=()=>{
   if(active||$('start').disabled)return;
   active=true;generation++;refresh();$('status').textContent='Connecting';
@@ -281,25 +363,19 @@ $('start').onclick=()=>{
       route('in',media.getUserMedia({audio:{deviceId:{exact:second.deviceId},
         echoCancellation:false,noiseSuppression:false,autoGainControl:false},video:false}));
     }else if($('incoming').value!=='off'){
-      if(!media.getDisplayMedia)throw Error('Tab audio requires desktop Chrome.');
-      route('in',media.getDisplayMedia({
-        video:true,audio:{suppressLocalAudioPlayback:true},selfBrowserSurface:'exclude',
-        surfaceSwitching:'exclude',systemAudio:'exclude',monitorTypeSurfaces:'exclude'
-      }));
+      shareTab();
     }
     startMic();
   }catch(e){stop(e.message,true)}
 };
 $('mute').onclick=()=>{
-  if(!active)return;
+  if(!started)return;
   if(routes.has('out')){
-    closeRoute('out');$('status').textContent='Mic off';
-    $('mute').textContent='Resume my translation';
+    closeRoute('out');refresh();
     notice('Your microphone is off. Incoming translation stays active if enabled.');
   }else{
-    $('mute').hidden=true;
     notice('Reconnecting your microphone…');
-    startMic();
+    startMic();refresh();
   }
 };
 $('stop').onclick=()=>stop('Translation stopped. Keep Meet muted or leave the meeting.');

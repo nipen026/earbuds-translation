@@ -3,6 +3,26 @@ import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {WebSocket} from 'ws';
 import {meetServer,meetSetup} from './meet.mjs';
+import {pitchMeter,pitchRate} from './voice-pitch.js';
+
+test('Preview compares voiced frames at the two stream sample rates across packet boundaries',()=>{
+  for(const [rate,hz] of [[16000,120],[24000,215],[16000,285]]){
+    const meter=pitchMeter(rate);
+    const fixture=Int16Array.from({length:rate},(_,i)=>Math.sin(2*Math.PI*hz*i/rate)*4000);
+    for(let i=0;i<fixture.length;i+=777)meter.push(fixture.subarray(i,i+777));
+    assert(Math.abs(meter.median()-hz)<1);
+  }
+});
+test('Pitch tuning rejects insufficient evidence and caps playback speed changes',()=>{
+  const meter=pitchMeter(16000);
+  meter.push(new Int16Array(16000));
+  assert.equal(meter.median(),null);
+  assert.equal(pitchRate(meter.median(),180),null);
+  assert.equal(pitchRate(90,180),null);
+  assert.equal(pitchRate(180,181),1);
+  assert.equal(pitchRate(180,200),.96);
+  assert.equal(pitchRate(200,180),1.04);
+});
 
 test('Meet uses Indian English voice matching, suppresses same-language outgoing audio and never offers raw mode',()=>{
   const {setup}=meetSetup({direction:'out',language:'en',accent:'in',match:true});

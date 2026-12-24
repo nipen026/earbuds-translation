@@ -8,6 +8,21 @@ With Meet muted and headphones connected, press **Check audio devices**. Keep **
 
 Preview sends up to eight seconds of your own microphone audio to Gemini. It can incur usage charges. Only the selected physical headphones receive the translated sample. The app closes that session before live translation and saves no recording or voice profile. Gemini matches your live speech on the fly. The preview is a sound check and cannot guarantee identical results during the call. Tell the interviewer that the translated voice is AI-generated from your speech and get permission before enabling translation.
 
+### Fine-tune your speaking pitch
+
+1. In a quiet room with headphones, try **Quiet room with headphones**. This requests less microphone processing while keeping echo cancellation. Leave it off if there is background noise.
+2. Preview a full sentence at your usual speaking volume. The browser compares the typical pitch of your speech and the generated reply locally. Very short, noisy or inconsistent samples may give no suggestion.
+3. If the result sounds too high or low, select **Use this adjustment for the next preview and call** and preview again. It changes playback pitch and speed together by at most 4% on your outgoing translation. Turn it off if you prefer the first result. The change cannot reproduce vocal identity or guarantee the same voice across sessions. The other participants’ replies are unaffected.
+4. The adjustment lasts only in this page. Changing the microphone, outgoing language, accent, voice matching or quiet-room setting clears it. Refreshing clears it as well.
+
+## One cable and Chrome tab sharing
+
+Keep your current VB-CABLE. Use headphones for Meet speakers, **CABLE Output** for the Meet microphone and **Gujarati** for incoming translation. With one cable installed, the translator uses the Chrome tab automatically. Select your meeting with **Share tab audio** checked.
+
+- **Hide details** collapses settings and captions. **Show details** restores them. Translation continues while the details are hidden. Chrome keeps its own privacy indicators visible while sharing.
+- **Stop tab sharing** ends incoming capture and translation. You hear original replies through Meet. **Your outgoing microphone stays live** if it was live before, including when you use Chrome's Stop sharing button. This preserves the current outgoing translation session. Use **Mute my translation** or **Stop translation** when you need privacy.
+- **Share Meet tab** starts the incoming route again. Select the meeting tab and allow tab audio again. Cancelling the prompt keeps the previous microphone state. Stop translation before leaving the meeting.
+
 ## Choose how to hear replies
 
 | What you hear | How to receive replies | Meet speakers | Tab sharing |
@@ -16,7 +31,7 @@ Preview sends up to eight seconds of your own microphone audio to Gemini. It can
 | Gujarati | Second cable · no tab sharing | CABLE-A Input or the exact additional device shown | None |
 | Original voices via Meet | Directly in Meet | Headphones | None |
 
-For translated replies without tab sharing, install an [additional VB-CABLE pair](https://vb-audio.com/Cable/VirtualCables.htm) if needed. It may cost extra. Keep the standard cable for outgoing English. Set only the Meet speaker to the additional playback endpoint shown by the translator. The translator opens the corresponding recording endpoint automatically and plays Gujarati in your headphones. Never send system sounds or other apps to either cable. **CABLE In 16ch** on the standard cable is not a second independent pair.
+The optional second-cable choice appears only if a separate compatible pair is detected. Keep the standard cable for outgoing English. Set only the Meet speaker to the additional playback endpoint shown by the translator. The translator opens the corresponding recording endpoint automatically and plays Gujarati in your headphones. Never send system sounds or other apps to either cable. **CABLE In 16ch** on the standard cable is not a second independent pair.
 
 In second-cable mode the translator cannot tell when the meeting ends. Stop it explicitly, then restore your Meet speakers to your headphones. Normal OS microphone indicators still apply. When sharing a tab, Chrome controls its sharing border and stop button.
 

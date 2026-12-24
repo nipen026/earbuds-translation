@@ -5,6 +5,7 @@ import {WebSocketServer} from 'ws';
 import {setup,geminiSocket,translationIssue} from './room.mjs';
 
 const assets=new Map([['/','meet.html'],['/meet.js','meet.js'],['/meet.css','meet.css'],['/mic.js','mic.js']]);
+assets.set('/voice-pitch.js','voice-pitch.js');
 const accents=new Map([['in','Indian English'],['us','American English'],['uk','British English']]);
 
 export function meetSetup({direction,language,accent,match}){
