@@ -4,6 +4,7 @@ import {once} from 'node:events';
 import {WebSocket} from 'ws';
 import {meetServer,meetSetup} from './meet.mjs';
 import {pitchMeter,pitchRate} from './voice-pitch.js';
+import {translationIssue} from './room.mjs';
 
 test('Preview compares voiced frames at the two stream sample rates across packet boundaries',()=>{
   for(const [rate,hz] of [[16000,120],[24000,215],[16000,285]]){
@@ -85,6 +86,42 @@ test('Meet rejects missing consent, incorrect local tokens and duplicate routes 
   await wait(()=>other.messages.length);
   assert.match(other.messages[0].error,/already in use/);
   assert.equal(models.length,1);
+});
+
+test('Access check validates the preview configuration and closes without sending audio',async t=>{
+  const {models,open}=await fixture(t);
+  const opts={match:true,accent:'in'};
+  const check=await open('out',{...opts,checkOnly:true});
+  await wait(()=>models[0]?.sent.length);
+  check.ws.send(Buffer.alloc(3200,5));
+  const closed=once(check.ws,'close');
+  models[0].emit({setupComplete:{},serverContent:{outputTranscription:{text:'unexpected'}}});
+  await closed;
+  assert.deepEqual(check.messages,[{verified:true}]);
+  assert.equal(models[0].readyState,3);
+  assert.deepEqual(models[0].sent,[meetSetup({direction:'out',language:'en',...opts})]);
+  await open('out',{...opts,preview:true});
+  await wait(()=>models[1]?.sent.length);
+  assert.deepEqual(models[1].sent,models[0].sent);
+});
+
+test('Denied access points to the Meet launcher without exposing project details',async t=>{
+  const {models,open}=await fixture(t);
+  for(const opts of [{checkOnly:true},{preview:true,match:true}]){
+    const index=models.length;
+    const client=await open('out',opts);
+    await wait(()=>models[index]?.sent.length);
+    const closed=once(client.ws,'close');
+    models[index].emit({error:{code:403,status:'PERMISSION_DENIED',message:'private details'}});
+    await closed;
+    assert.match(client.messages[0].error,/MeetTranslate\.cmd/);
+    assert.doesNotMatch(client.messages[0].error,/private details|RemoteCall/);
+  }
+  assert.match(translationIssue({code:403}),/RemoteCall\.cmd/);
+  assert.match(translationIssue({code:403,details:[{reason:'FREE_TIER_VERIFICATION_REQUIRED'}]},true),/requires verification/);
+  assert.match(translationIssue({code:403,details:[{reason:'API_KEY_INVALID'}]},true),/rejected the key/);
+  assert.match(translationIssue({code:401},true),/one minute/);
+  assert.match(translationIssue({code:403,reason:'BILLING_DISABLED'},true),/billing/);
 });
 
 test('Voice preview uses a separate matched session, caps input and never replays into the call',async t=>{

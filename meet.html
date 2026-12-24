@@ -18,7 +18,10 @@
 <li>In Meet → Settings → Audio, select <b>CABLE Output</b> as microphone. Keep Meet muted during setup.</li>
 <li id="guideRoute">Use earbuds as Meet speakers. Choose the Meet tab with Share tab audio when prompted.</li>
 </ol>
-<button id="scan">Check audio devices</button>
+<button id="access" type="button">Check Gemini access</button>
+<small id="accessResult" role="status">Tests one translation session without using your microphone or sharing a tab.</small>
+<small id="accessHelp" hidden>Review <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noreferrer">API keys</a> and <a href="https://aistudio.google.com/projects" target="_blank" rel="noreferrer">project status</a>. Enter keys only in MeetTranslate.cmd.</small>
+<button id="scan" type="button">Check audio devices</button>
 <small id="devices">This briefly requests mic permission to list devices. No audio is sent during this check.</small>
 </section>
 <div class="routes">
@@ -33,7 +36,7 @@
 <label class="check"><input type="checkbox" id="quiet">Quiet room with headphones</label>
 <small>Request less microphone processing to preserve softer speech. Leave off in a noisy room.</small>
 <div class="preview">
-<button id="preview" disabled>Preview my translated voice</button>
+<button id="preview" type="button" disabled>Preview my translated voice</button>
 <small id="previewHint" role="status">Check devices first. Preview sends up to 8 seconds of your speech to Gemini and plays the translation only in your headphones. Usage may cost money.</small>
 <small id="pitchResult" role="status">The preview also checks your pitch locally. No recording is saved.</small>
 <label class="check" id="tuneRow" hidden><input type="checkbox" id="tune">Use this adjustment for the next preview and call</label>

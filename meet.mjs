@@ -46,7 +46,7 @@ export function meetServer({key,connect=()=>geminiSocket(key)}){
   });
   // Separate sockets, one per route. Only Gemini model output can return to a browser.
   wss.on('connection',client=>{
-    let model,direction,ready=false,ended=false,preview=false,flushed=false,frames=0;
+    let model,direction,ready=false,ended=false,preview=false,flushed=false,frames=0,checking=false;
     const timer=setTimeout(()=>finish('Translation setup timed out. Check the network and API access.'),20000);
     function finish(reason){
       if(ended)return;
@@ -59,14 +59,14 @@ export function meetServer({key,connect=()=>geminiSocket(key)}){
         client.close();
       }
     }
-    const fail=e=>finish(translationIssue(e));
+    const fail=e=>finish(translationIssue(e,true));
     client.on('error',()=>finish());
     client.on('close',()=>finish());
     client.on('message',(data,binary)=>{
       if(ended)return;
       try{
         if(binary){
-          if(!ready||data.length!==3200||flushed||(preview&&frames>=80))return;
+          if(checking||!ready||data.length!==3200||flushed||(preview&&frames>=80))return;
           frames++;
           if(model.readyState!==1||model.bufferedAmount>96000)return finish('Translation connection stalled.');
           model.send(JSON.stringify({realtimeInput:{audio:{data:data.toString('base64'),mimeType:'audio/pcm;rate=16000'}}}));
@@ -81,6 +81,8 @@ export function meetServer({key,connect=()=>geminiSocket(key)}){
         if(model||msg.token!==token||msg.consent!==true)return finish('Open the private link from MeetTranslate.cmd and confirm consent.');
         direction=msg.direction;
         preview=msg.preview===true;
+        checking=msg.checkOnly===true;
+        if(checking&&(direction!=='out'||preview))return finish('Invalid access check.');
         if(preview&&(direction!=='out'||msg.match!==true))return finish('Voice preview requires your own microphone and live voice matching.');
         if(active.has(direction))return finish('This direction is already in use. Stop the previous session first.');
         const config=meetSetup(msg);
@@ -94,6 +96,10 @@ export function meetServer({key,connect=()=>geminiSocket(key)}){
           try{
             const response=JSON.parse(typeof event.data==='string'?event.data:Buffer.from(event.data).toString());
             if(response.error||response.goAway)return fail(response.error||response.goAway);
+            if(checking&&response.setupComplete){
+              client.send(JSON.stringify({verified:true}));
+              return finish();
+            }
             if(response.setupComplete&&!ready){
               clearTimeout(timer);ready=true;client.send(JSON.stringify({ready:true}));
             }

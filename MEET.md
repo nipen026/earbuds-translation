@@ -2,6 +2,13 @@
 
 Use **MeetTranslate.cmd** with an ordinary Google Meet meeting in desktop Chrome. Other participants use Meet as usual. There is no public tunnel or additional invitation. Start the translator once per meeting. It runs continuously after permission is granted. The translator cannot detect meeting membership or change Meet settings on your behalf.
 
+## Check Gemini access before preview
+
+1. Run **MeetTranslate.cmd** and enter only the Gemini API key at the hidden prompt. Keep this window open. Use the new private link in Chrome. Google Meet can stay closed for the preview.
+2. Click **Check Gemini access**. This tests the same outgoing translation setup as preview without requesting a microphone or a tab. Success confirms one session. Two-way translation also needs capacity for a second session.
+3. If access is denied, review [Google AI Studio API keys](https://aistudio.google.com/api-keys) and the associated project status. Replace an invalid or blocked key. Check for project verification, API restrictions, quota or billing messages. A replacement key does not remove project restrictions. See [Google's troubleshooting guide](https://ai.google.dev/gemini-api/docs/troubleshooting).
+4. After changing the key, stop the old terminal with Ctrl+C and reopen **MeetTranslate.cmd**. Refreshing an old browser tab cannot replace the key. Allow a minute for a new key to activate, then retry. Never share the key in screenshots, chat or GitHub.
+
 ## Preview your translated voice before a call
 
 With Meet muted and headphones connected, press **Check audio devices**. Keep **Match my voice from live speech** enabled. Choose **Preview my translated voice**. When you see **Speak now**, say one sentence in Gujarati or Hindi for English output. Try **Natural** instead of **Indian English** if you prefer less pronunciation guidance.

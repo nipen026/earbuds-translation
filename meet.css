@@ -31,3 +31,6 @@ button:hover{filter:brightness(1.1)}button:disabled{opacity:.5;cursor:default}#s
 #toggle{background:#d9ebe3;color:#17443c;padding:8px 14px;margin-left:auto}
 #sharing{background:#245260}header{gap:10px;flex-wrap:wrap}
 #details[hidden]+.controls{margin-top:18px}
+#access{background:#fff;color:#103a36}#scan{margin-top:16px}
+#previewHint.error,#guide #accessResult.error{font-weight:600}
+#previewHint.error{color:#9f3526}#guide #accessResult.error{color:#ffcfaa}

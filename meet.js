@@ -5,6 +5,7 @@ const token=location.hash.slice(1);
 const routes=new Map();
 let cable='',active=false,generation=0,second=null,previewing=false;
 let started=false;
+let checking=false,scanning=false;
 let adjustment=1;
 function clearPitch(){
   adjustment=1;
@@ -67,12 +68,13 @@ function routeGuide(){
 }
 function refresh(){
   const missing=routeGuide();
-  for(const id of ['mic','ears','language','incoming','match','scan','quiet','tune'])$(id).disabled=active;
-  $('accent').disabled=active||$('language').value!=='en';
+  const busy=active||checking||scanning;
+  for(const id of ['mic','ears','language','incoming','match','scan','quiet','tune','access'])$(id).disabled=busy;
+  $('accent').disabled=busy||$('language').value!=='en';
   $('others').disabled=active||$('incoming').value==='off';
   const ready=!!(cable&&$('mic').value&&$('ears').value);
-  $('start').disabled=active||!ready||missing||!$('routing').checked||!$('consent').checked;
-  $('preview').disabled=!previewing&&(active||!ready||!$('match').checked);
+  $('start').disabled=busy||!ready||missing||!$('routing').checked||!$('consent').checked;
+  $('preview').disabled=!previewing&&(busy||!ready||!$('match').checked);
   $('preview').textContent=previewing?'Stop preview':'Preview my translated voice';
   $('destination').textContent=previewing?'Preview to headphones':'To virtual mic';
   $('start').hidden=active;
@@ -87,12 +89,49 @@ function refresh(){
   $('sharing').textContent=routes.has('in')?'Stop tab sharing':'Share Meet tab';
   $('sharing').disabled=routes.has('in')&&!routes.get('in').live;
   if(started)$('status').textContent=(routes.get('out')?.live?'Mic live':'Mic off')+(shareable?(routes.get('in')?.live?' · Sharing tab':' · Tab off'):'');
-  if(!active&&ready){
+  if(!busy&&ready){
     if(missing)notice($('routeHint').textContent,true);
     else notice($('start').disabled?'Confirm the two checks to start.':'Ready. Keep Meet muted until translation is live.');
   }
 }
+function accessResult(text,error=false){
+  $('accessResult').textContent=text;
+  $('accessResult').classList.toggle('error',error);
+  $('accessHelp').hidden=!error;
+}
+function outgoingConfig(){
+  return {token,direction:'out',consent:true,language:$('language').value,
+    accent:$('accent').value,match:$('match').checked};
+}
+$('access').onclick=()=>{
+  if(active||checking||scanning)return;
+  checking=true;refresh();
+  accessResult('Checking Gemini Live Translate. No microphone or tab audio is sent…');
+  let socket,finished=false;
+  const timer=setTimeout(()=>done('Access check timed out. Check your network and try again.'),23000);
+  function done(message,success=false){
+    if(finished)return;
+    finished=true;clearTimeout(timer);socket?.close();
+    checking=false;refresh();
+    accessResult(message,!success);
+    if(success&&$('previewHint').classList.contains('error')){
+      $('previewHint').classList.remove('error');
+      $('previewHint').textContent='Retry preview when ready. It sends up to 8 seconds of your speech to Gemini.';
+    }
+  }
+  try{
+    socket=new WebSocket('ws://'+location.host+'/translate');
+    socket.onopen=()=>socket.send(JSON.stringify({...outgoingConfig(),checkOnly:true}));
+    socket.onmessage=event=>{
+      const msg=JSON.parse(event.data);
+      if(msg.verified)done('Gemini access confirmed for one session. Check audio devices, then preview your voice.',true);
+      else if(msg.error)done(msg.error);
+    };
+    socket.onclose=()=>done('Connection closed. Open the private link from the running MeetTranslate.cmd window.');
+  }catch{done('Could not connect. Restart MeetTranslate.cmd and use its new link.')}
+};
 for(const id of ['routing','consent','language','incoming','mic','ears','match','others','accent','source','quiet'])$(id).onchange=()=>{
+  if(['language','match','accent'].includes(id))accessResult('Voice or language changed. Check Gemini access again for these settings.');
   if(['mic','match','accent','language','quiet'].includes(id))clearPitch();
   if(['incoming','source','ears','mic'].includes(id))$('routing').checked=false;
   if(['incoming','source','match','others'].includes(id))$('consent').checked=false;
@@ -118,8 +157,8 @@ function checkDevices(list,verifyReturn=true){
     throw Error('Connect a physical microphone and earbuds, then check devices again.');
 }
 $('scan').onclick=async()=>{
-  if(active)return;
-  cable='';second=null;$('routing').checked=false;refresh();$('scan').disabled=true;
+  if(active||checking||scanning)return;
+  scanning=true;cable='';second=null;$('routing').checked=false;refresh();
   try{
     if(!media||!window.AudioContext||!AudioContext.prototype.setSinkId)throw Error('Open the private address in current desktop Chrome on Windows.');
     const permission=await media.getUserMedia({audio:true});
@@ -138,7 +177,7 @@ $('scan').onclick=async()=>{
   }catch(e){
     cable='';$('devices').textContent=e.name==='NotAllowedError'?'Allow microphone access in Chrome and try again.':e.message;
     notice($('devices').textContent,true);
-  }finally{refresh()}
+  }finally{scanning=false;refresh()}
 };
 function closeRoute(direction){
   const r=routes.get(direction);
@@ -156,12 +195,14 @@ function closeRoute(direction){
   $(direction+'Caption').textContent='';
 }
 function stop(msg,error=false){
-  if(previewing)$('previewHint').textContent=msg+' No voice profile is stored. Another preview sends speech to Gemini.';
+  if(previewing){
+    $('previewHint').classList.toggle('error',error);
+    $('previewHint').textContent=msg+(error?'':' No voice profile is stored. Another preview sends speech to Gemini.');
+  }else $('routing').checked=$('consent').checked=false;
   previewing=false;
   active=false;started=false;generation++;showDetails(true);
   closeRoute('out');closeRoute('in');
   $('status').textContent=error?'Stopped':'Setup';
-  $('routing').checked=$('consent').checked=false;
   $('mute').textContent='Mute my translation';
   refresh();notice(msg,error);
 }
@@ -243,8 +284,8 @@ function connect(r){
   ws.binaryType='arraybuffer';
   ws.onopen=()=>{
     if(routes.get(r.id)!==r)return;
-    ws.send(JSON.stringify({token,direction:r.id,preview:r.preview,consent:true,language:$(out?'language':'incoming').value,
-      accent:$('accent').value,match:$(out?'match':'others').checked}));
+    ws.send(JSON.stringify(out?{...outgoingConfig(),preview:r.preview}:
+      {token,direction:'in',consent:true,language:$('incoming').value,match:$('others').checked}));
   };
   ws.onclose=()=>fail(r,'Connection closed. Check the local launcher and Gemini access.');
   ws.onmessage=event=>{
@@ -252,8 +293,14 @@ function connect(r){
     try{
       if(typeof event.data!=='string')return playback(r,event.data);
       const msg=JSON.parse(event.data);
-      if(msg.error)return fail(r,msg.error);
-      if(msg.ready){r.ready=true;clearTimeout(r.timer);beginWhenReady()}
+      if(msg.error){
+        if(out&&msg.error.includes('Gemini'))accessResult('Translation failed. Use Check Gemini access to test this project without audio.',true);
+        return fail(r,msg.error);
+      }
+      if(msg.ready){
+        if(out)accessResult('Gemini accepted the outgoing translation settings.');
+        r.ready=true;clearTimeout(r.timer);beginWhenReady();
+      }
       if(msg.caption){
         const el=$(r.id+'Caption');
         el.textContent=(el.textContent+msg.caption).slice(-1000);el.scrollTop=el.scrollHeight;
@@ -334,6 +381,7 @@ $('preview').onclick=()=>{
   if(previewing)return stop('Preview stopped.');
   if(active||$('preview').disabled)return;
   active=previewing=true;generation++;
+  $('previewHint').classList.remove('error');
   refresh();$('status').textContent='Connecting';
   $('previewHint').textContent='Connecting to Gemini. Wait for “Speak now” before you start.';
   notice('Starting headphone preview. No meeting audio is being captured.');

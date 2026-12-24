@@ -5,12 +5,24 @@ const secret=()=>randomBytes(24).toString('base64url');
 const assets=new Map([['/','index.html'],['/call.js','call.js'],['/mic.js','mic.js'],['/style.css','style.css']]);
 const languages=['gu','hi','en'];
 // Report a category only. Provider errors may include account or key details.
-export function translationIssue(error){
-  const detail=[error?.code,error?.status,error?.message,error?.reason].join(' ');
-  if(/429|resource.exhausted|quota|concurrent|rate.limit/i.test(detail))
+export function translationIssue(error,meet=false){
+  const detail=[error?.code,error?.status,error?.message,error?.reason,
+    ...(Array.isArray(error?.details)?error.details.map(item=>item?.reason):[])].join(' ');
+  const restart=meet?'Restart MeetTranslate.cmd and enter the key in its hidden prompt.':'The host should restart RemoteCall.cmd and enter the key in its hidden prompt.';
+  if(/free.tier.verification.required|verification needed|verify your account/i.test(detail))
+    return 'Gemini requires verification. Check the project in Google AI Studio and complete the verification prompt.';
+  if(/billing|free.tier.unavailable/i.test(detail))
+    return 'Gemini reports a billing or free tier restriction. Check the project status in Google AI Studio before retrying.';
+  if(/api.key.(invalid|expired)|api key not valid|leaked|key (was |is )?blocked/i.test(detail))
+    return 'Gemini rejected the key. Check for an invalid, expired or blocked key in Google AI Studio. '+restart;
+  if(/service.disabled|api.key.service.blocked|api.key.http.referrer.blocked|api.key.ip.address.blocked/i.test(detail))
+    return 'Gemini API access is restricted. Check the project and key permissions for server-side Gemini API use in Google AI Studio.';
+  if(/\b429\b|resource.exhausted|quota|concurrent|rate.limit/i.test(detail))
     return 'Gemini session or quota limit. Check the host project limits before retrying.';
-  if(/401|403|unauthenticated|api.?key|permission.denied|forbidden/i.test(detail))
-    return 'Gemini denied access. The host should check the API key and project permissions, then restart RemoteCall.cmd if the key changes.';
+  if(/\b401\b|unauthenticated/i.test(detail))
+    return 'Gemini could not authenticate the key. If it is new, wait one minute and retry. Otherwise check the key. '+restart;
+  if(/\b403\b|api.?key|permission.denied|forbidden/i.test(detail))
+    return 'Gemini denied access. Check the key and project status in Google AI Studio. '+restart;
   if(/404|not.found|not supported|invalid.argument|model/i.test(detail))
     return 'Gemini rejected the translation setup. Check model and language access for the host project.';
   return 'Gemini did not connect. Check the host internet connection, API access and available sessions.';
